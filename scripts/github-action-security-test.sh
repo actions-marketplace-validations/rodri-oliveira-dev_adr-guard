@@ -64,8 +64,24 @@ grep -Eq '^  provider:' "${ROOT_DIR}/action.yml"
 grep -Eq '^  model:' "${ROOT_DIR}/action.yml"
 grep -Eq '^  base-ref:' "${ROOT_DIR}/action.yml"
 grep -Eq '^  impact-map:' "${ROOT_DIR}/action.yml"
+grep -Eq '^  drift-rules:' "${ROOT_DIR}/action.yml"
+grep -Eq '^  drift-policy:' "${ROOT_DIR}/action.yml"
+grep -Eq '^  drift-baseline:' "${ROOT_DIR}/action.yml"
+grep -Eq '^  drift-evidence:' "${ROOT_DIR}/action.yml"
 
-grep -Fq 'tdnf install -y git' "${ROOT_DIR}/Dockerfile"
+if grep -Eq '^[[:space:]]+(drift-write-baseline|drift-update-baseline|script|command-line):' "${ROOT_DIR}/action.yml"; then
+  echo "The Action must not expose drift writes or arbitrary command execution." >&2
+  exit 1
+fi
+
+# Verify digest-only images with the audited Alpine release documented above each FROM.
+grep -Eq '^# \.NET SDK 10\.0\.405, Alpine 3\.24' "${ROOT_DIR}/Dockerfile"
+grep -Eq '^# \.NET Runtime 10\.0\.16, Alpine 3\.24' "${ROOT_DIR}/Dockerfile"
+grep -Eq '^FROM mcr\.microsoft\.com/dotnet/sdk@sha256:[a-f0-9]{64} AS build' "${ROOT_DIR}/Dockerfile"
+grep -Eq '^FROM mcr\.microsoft\.com/dotnet/runtime@sha256:[a-f0-9]{64} AS final' "${ROOT_DIR}/Dockerfile"
+# Security-patched packages are validated by the container smoke and Trivy CI checks.
+grep -Fxq 'RUN apk upgrade --no-cache \' "${ROOT_DIR}/Dockerfile"
+grep -Fxq '    && apk add --no-cache git' "${ROOT_DIR}/Dockerfile"
 grep -Fq 'USER $APP_UID' "${ROOT_DIR}/Dockerfile"
 
 if grep -Eq '(^|[[:space:]])draft([[:space:]]|$)' "${ROOT_DIR}/action.yml"; then

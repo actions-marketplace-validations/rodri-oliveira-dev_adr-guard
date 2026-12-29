@@ -4,10 +4,11 @@
 
 ADR Guard is a .NET tool for creating, validating, indexing, reviewing, impact-mapping, and deterministically checking Architecture Decision Records (ADRs). The product treats ADRs as human decisions: AI integrations may provide bounded evidence or advice, but must never imply architectural approval or compliance.
 
-The repository has two executable products and several adapters and distribution surfaces:
+The repository has two established executable products, one development-only optional executable, and several adapters and distribution surfaces:
 
 - `src/AdrGuard`: the authoritative .NET CLI executable and its command, presentation, provider, and filesystem adapters.
 - `src/AdrGuard.Mcp`: the read-only MCP executable, with seven versioned tools over stdio and a direct reference to Core.
+- `src/AdrGuard.Agent`: the development-only Architecture Agent executable. Its MCP consultations are read-only; ADR creation is a separate, supervised CLI operation that requires an exact fingerprint confirmation. It uses an explicitly configured model provider for advisory answers and never references Core, CLI, or MCP assemblies. It is not a published product.
 - `src/AdrGuard.Core`: the internal, non-packable .NET class library that owns shared parsing, validation, configuration, Git inventory, impact, and drift behavior. It never references either executable.
 - `extensions/vscode`: a workspace-host TypeScript adapter. It discovers and invokes the CLI, validates versioned output contracts, and presents results in VS Code. It must not reimplement CLI business rules.
 - The root `action.yml` and container image adapt the released CLI contract for GitHub Actions.
@@ -26,6 +27,7 @@ The root composite GitHub Action is also an adapter around the released CLI/cont
 | `src/AdrGuard/{Generation,Indexing,Baselines}` | CLI-owned write workflows and presentation-specific baseline/index orchestration. |
 | `src/AdrGuard/Review` | Optional provider adapters, bounded review context, policy, security boundary, and versioned reports. |
 | `src/AdrGuard.Mcp` | MCP stdio host, versioned tool contracts, transport DTOs, and workspace adapter. |
+| `src/AdrGuard.Agent` | Development-only architectural-question orchestration, bounded model-provider adapters, and a process-level read-only MCP client. |
 | `tests/AdrGuard.Tests` | xUnit v3 Core/CLI unit, contract, and integration tests, organized to mirror production areas. |
 | `tests/AdrGuard.Mcp.Tests` | xUnit v3 MCP protocol, workspace, security, and packaged-tool tests. |
 | `tests/AdrGuard.Tests/Fixtures` | Checked-in deterministic compatibility and contract fixtures. |
@@ -48,6 +50,7 @@ The root composite GitHub Action is also an adapter around the released CLI/cont
 - Keep parsing, policy, validation, impact, and drift rules in the .NET core. The VS Code extension and GitHub Action invoke and adapt the CLI; they do not maintain parallel rule engines.
 - Preserve separation between pure decisions and adapters for files, Git, processes, HTTP providers, console rendering, VS Code, and GitHub Actions.
 - Keep the project graph `AdrGuard -> AdrGuard.Core` and `AdrGuard.Mcp -> AdrGuard.Core`, with no Core-to-executable, MCP-to-CLI, or CLI-to-MCP dependency. Automated graph guards enforce these boundaries.
+- Keep `AdrGuard.Agent` outside that assembly graph: it communicates with MCP by process and must not reference `AdrGuard.Core`, `AdrGuard`, or `AdrGuard.Mcp` assemblies.
 - Move reusable rules to Core by cohesive dependency seam. Keep CLI presentation, command routing and exit-code adaptation in the CLI, and keep MCP transport/contracts in MCP; never duplicate rules between adapters.
 - Keep Core implementation types `internal` by default. Grant only assembly-specific test or consumer visibility when required; do not widen public APIs merely to cross a project boundary.
 - Treat JSON/SARIF schemas, CLI arguments and exit codes, Action inputs/outputs, configuration formats, report fields, extension settings/commands, and skill frontmatter as versioned public contracts.
@@ -58,7 +61,7 @@ The root composite GitHub Action is also an adapter around the released CLI/cont
 
 ## Coding standards
 
-- Use the SDK pinned by `global.json` (currently .NET SDK 10.0.402), target `net10.0`, and use C# 14 as configured in `Directory.Build.props`.
+- Use the SDK pinned by `global.json`, target `net10.0`, and use C# 14 as configured in `Directory.Build.props`.
 - Nullable reference types, implicit usings, deterministic builds, latest-recommended analysis, build-enforced code style, and warnings-as-errors are mandatory. Fix warnings; do not broadly suppress or downgrade them.
 - Follow `.editorconfig`: UTF-8, LF, final newline, spaces, four-space C# indentation, two-space JSON/YAML indentation, file-scoped namespaces, and System usings first.
 - Match the existing namespace and folder layout. Use PascalCase for types and public/internal members, camelCase for locals and parameters, and descriptive domain names rather than generic helpers.
@@ -101,6 +104,7 @@ Use native MTP `--solution`/`--project` syntax for new local commands. xUnit v3 
 
 ## Documentation
 
+- When a CLI, MCP, VS Code, or GitHub Action source version or publication status changes, invoke the repository-local `product-version-documentation` skill before committing. Keep both language versions, compatibility matrix, release notes, examples and portal aligned in the same PR; never infer published availability solely from a source bump.
 - Update README files and public docs when user-visible commands, behavior, configuration, setup, or guarantees change. Update schema/reference docs and examples with versioned contract changes.
 - Maintain the established bilingual strategy: public English documentation has a corresponding pt-BR version or portal route where the surrounding section is bilingual. Keep meaning and examples aligned rather than translating only headings.
 - Every public feature, behavior change, command, contract, configuration, or integration across the ADR Guard CLI, VS Code extension, MCP server, GitHub Action, containers, or Agent Skills must update the corresponding repository and portal documentation in English and Brazilian Portuguese in the same pull request. Documentation must match implemented behavior, keep both languages equivalent, explicitly distinguish development-only capabilities from officially published ones, and never claim release or distribution availability without verifying the actual publication channel.
@@ -131,5 +135,6 @@ Load a skill when its description matches the task; the user request and this fi
 | `csharp-refactoring` | Perform behavior-preserving C# rename, extraction, move, or consolidation. |
 | `repository-governance-sdd` | Change AGENTS.md, contributor skills, ADR/process governance, or agent documentation. |
 | `vscode-extension-development` | Change or review the ADR Guard VS Code extension and its CLI adapter/contracts. |
+| `product-version-documentation` | Synchronize per-product versions, publication status, EN/pt-BR documentation, release notes and installation examples when a CLI/MCP/VS Code/Action version changes. |
 
 The eleven `skills/adr-guard-*` folders are product artifacts for consumers. Do not move, rename, or use them as contributor skills, and do not broaden their validator to enforce `.agents/skills` rules.

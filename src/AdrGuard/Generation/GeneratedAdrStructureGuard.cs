@@ -1,3 +1,5 @@
+using AdrGuard.Parsing;
+
 namespace AdrGuard.Generation;
 
 internal static class GeneratedAdrStructureGuard
@@ -27,10 +29,22 @@ internal static class GeneratedAdrStructureGuard
         string? content) =>
         ValidateField(sectionName, content, rejectAllHeadings: true);
 
+    internal static void ValidateMadrTemplateContent(
+        string sectionName,
+        string? content) =>
+        ValidateField(
+            sectionName,
+            content,
+            rejectAllHeadings: true,
+            maximumRejectedHeadingLevel: 3,
+            rejectUnclosedFence: true);
+
     private static void ValidateField(
         string fieldName,
         string? content,
-        bool rejectAllHeadings = false)
+        bool rejectAllHeadings = false,
+        int maximumRejectedHeadingLevel = 2,
+        bool rejectUnclosedFence = false)
     {
         if (string.IsNullOrEmpty(content))
         {
@@ -38,43 +52,25 @@ internal static class GeneratedAdrStructureGuard
         }
 
         using var reader = new StringReader(content);
-        char? fenceMarker = null;
-        var fenceLength = 0;
+        var fenceTracker = new MarkdownFenceTracker();
         string? previousUnfencedLine = null;
 
         while (reader.ReadLine() is { } line)
         {
-            if (TryGetFence(
-                    line,
-                    out var marker,
-                    out var markerLength))
+            if (fenceTracker.TryConsume(line))
             {
-                if (fenceMarker is null)
-                {
-                    fenceMarker = marker;
-                    fenceLength = markerLength;
-                    previousUnfencedLine = null;
-                    continue;
-                }
-
-                if (marker == fenceMarker
-                    && markerLength >= fenceLength
-                    && IsClosingFence(line, markerLength))
-                {
-                    fenceMarker = null;
-                    fenceLength = 0;
-                    previousUnfencedLine = null;
-                    continue;
-                }
+                previousUnfencedLine = null;
+                continue;
             }
 
-            if (fenceMarker is not null)
+            if (fenceTracker.IsInsideFence)
             {
                 continue;
             }
 
-            if (TryParseHeading(
+            if (TryParseStructuralHeading(
                     line,
+                    previousUnfencedLine,
                     out var level,
                     out var heading))
             {
@@ -82,22 +78,8 @@ internal static class GeneratedAdrStructureGuard
                     fieldName,
                     rejectAllHeadings,
                     level,
-                    heading);
-                previousUnfencedLine = null;
-                continue;
-            }
-
-            if (TryParseSetextHeading(
-                    previousUnfencedLine,
-                    line,
-                    out level,
-                    out heading))
-            {
-                RejectStructuralHeading(
-                    fieldName,
-                    rejectAllHeadings,
-                    level,
-                    heading);
+                    heading,
+                    maximumRejectedHeadingLevel);
                 previousUnfencedLine = null;
                 continue;
             }
@@ -106,27 +88,54 @@ internal static class GeneratedAdrStructureGuard
                 ? null
                 : line;
         }
+
+        if (rejectUnclosedFence && fenceTracker.IsInsideFence)
+        {
+            throw new ArgumentException(
+                $"Template content in the {fieldName} section must close every Markdown code fence.");
+        }
     }
+
+    private static bool TryParseStructuralHeading(
+        string line,
+        string? previousUnfencedLine,
+        out int level,
+        out string heading) =>
+        TryParseHeading(
+            line,
+            out level,
+            out heading)
+        || TryParseSetextHeading(
+            previousUnfencedLine,
+            line,
+            out level,
+            out heading);
 
     private static void RejectStructuralHeading(
         string fieldName,
         bool rejectAllHeadings,
         int level,
-        string heading)
+        string heading,
+        int maximumRejectedHeadingLevel)
     {
         if (level != 1
             && (level != 2
                 || (!rejectAllHeadings
-                    && !CanonicalLevelTwoHeadings.Contains(heading))))
+                    && !CanonicalLevelTwoHeadings.Contains(heading)))
+            && (!rejectAllHeadings
+                || level > maximumRejectedHeadingLevel))
         {
             return;
         }
 
         if (rejectAllHeadings)
         {
+            var levels = maximumRejectedHeadingLevel == 2
+                ? "level-one or level-two"
+                : $"level-one through level-{maximumRejectedHeadingLevel}";
             throw new InvalidOperationException(
                 $"Template content in the {fieldName} section must not define "
-                + "level-one or level-two Markdown headings.");
+                + $"{levels} Markdown headings.");
         }
 
         throw new InvalidOperationException(
@@ -167,73 +176,27 @@ internal static class GeneratedAdrStructureGuard
         return heading.Length > 0;
     }
 
-    private static bool TryGetFence(
+    private static bool TryParseHeading(
         string line,
-        out char marker,
-        out int markerLength)
+        out int level,
+        out string heading)
     {
-        marker = default;
-        markerLength = 0;
-
+        level = 0;
+        heading = string.Empty;
         var indentation = 0;
+
         while (indentation < line.Length
             && line[indentation] == ' ')
         {
             indentation++;
         }
 
-        // CommonMark fenced code blocks may be indented by at most three
-        // spaces. Four or more spaces are indented code, not a fence.
         if (indentation > 3)
         {
             return false;
         }
 
-        var trimmed = line.AsSpan(indentation);
-        if (trimmed.Length < 3
-            || trimmed[0] is not ('`' or '~'))
-        {
-            return false;
-        }
-
-        marker = trimmed[0];
-
-        while (markerLength < trimmed.Length
-            && trimmed[markerLength] == marker)
-        {
-            markerLength++;
-        }
-
-        if (markerLength < 3)
-        {
-            return false;
-        }
-
-        // CommonMark forbids backticks in the info string of a backtick
-        // fence. If present, this line is ordinary text and must not suppress
-        // structural heading parsing on following lines.
-        return marker != '`'
-            || trimmed[markerLength..].IndexOf('`') < 0;
-    }
-
-    private static bool IsClosingFence(
-        string line,
-        int markerLength)
-    {
-        var trimmed = line.TrimStart();
-
-        return trimmed[markerLength..]
-            .All(char.IsWhiteSpace);
-    }
-
-    private static bool TryParseHeading(
-        string line,
-        out int level,
-        out string heading)
-    {
-        var trimmed = line.TrimStart();
-        level = 0;
-        heading = string.Empty;
+        var trimmed = line[indentation..];
 
         while (level < trimmed.Length
             && trimmed[level] == '#')
@@ -274,5 +237,109 @@ internal static class GeneratedAdrStructureGuard
         }
 
         return heading[..closingStart].TrimEnd();
+    }
+
+    private sealed class MarkdownFenceTracker
+    {
+        private char? marker;
+        private int length;
+
+        internal bool IsInsideFence => marker is not null;
+
+        internal bool TryConsume(string line)
+        {
+            if (!TryGetFence(
+                    line,
+                    allowListMarker: marker is null,
+                    out var candidateMarker,
+                    out var candidateLength))
+            {
+                return false;
+            }
+
+            if (marker is null)
+            {
+                marker = candidateMarker;
+                length = candidateLength;
+                return true;
+            }
+
+            if (candidateMarker != marker
+                || candidateLength < length
+                || !IsClosingFence(line, candidateLength))
+            {
+                return false;
+            }
+
+            marker = null;
+            length = 0;
+            return true;
+        }
+
+        private static bool TryGetFence(
+            string line,
+            bool allowListMarker,
+            out char marker,
+            out int markerLength)
+        {
+            marker = default;
+            markerLength = 0;
+
+            var indentation = 0;
+            while (indentation < line.Length
+                && line[indentation] == ' ')
+            {
+                indentation++;
+            }
+
+            // CommonMark fenced code blocks may be indented by at most three
+            // spaces. Four or more spaces are indented code, not a fence.
+            if (indentation > 3)
+            {
+                return false;
+            }
+
+            var trimmed = line.AsSpan(indentation);
+            if (allowListMarker
+                && MarkdownListMarker.TryConsume(trimmed, out var contentOffset))
+            {
+                trimmed = trimmed[contentOffset..];
+            }
+
+            if (trimmed.Length < 3
+                || trimmed[0] is not ('`' or '~'))
+            {
+                return false;
+            }
+
+            marker = trimmed[0];
+
+            while (markerLength < trimmed.Length
+                && trimmed[markerLength] == marker)
+            {
+                markerLength++;
+            }
+
+            if (markerLength < 3)
+            {
+                return false;
+            }
+
+            // CommonMark forbids backticks in the info string of a backtick
+            // fence. If present, this line is ordinary text and must not
+            // suppress structural heading parsing on following lines.
+            return marker != '`'
+                || trimmed[markerLength..].IndexOf('`') < 0;
+        }
+
+        private static bool IsClosingFence(
+            string line,
+            int markerLength)
+        {
+            var trimmed = line.TrimStart();
+
+            return trimmed[markerLength..]
+                .All(char.IsWhiteSpace);
+        }
     }
 }

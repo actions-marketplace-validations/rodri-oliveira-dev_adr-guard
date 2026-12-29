@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.402@sha256:0d99ebf1ccad15037b5c98c9fe8979d6b8dbac23812feae2277a0b277b5c5ffa AS build
+# .NET SDK 10.0.405, Alpine 3.24 (alpine3.24 image digest).
+# The FROM reference is digest-only to keep the immutable pin and comply with Sonar.
+FROM mcr.microsoft.com/dotnet/sdk@sha256:044eb0d119adb0b9f8a2a9ad039742d61aa70ff17a8e9d67648464250da0193e AS build
 WORKDIR /src
 
 COPY global.json Directory.Build.props Directory.Packages.props ./
@@ -19,15 +21,19 @@ RUN dotnet publish src/AdrGuard/AdrGuard.csproj \
     --no-self-contained \
     /p:UseAppHost=true
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0.13-azurelinux3.0@sha256:0f82ccc5e4affe9f538d8fc5e14cc246e11459a72ebc5cef1ea2287625f6f2a3 AS final
+# .NET Runtime 10.0.16, Alpine 3.24 (verified alpine3.24 image digest).
+FROM mcr.microsoft.com/dotnet/runtime@sha256:38a23567ebfee147f276c2bca135aaef63899ac076bfd304222803bbcba5f896 AS final
 WORKDIR /workspace
 
 # Impact analysis invokes the bounded local Git CLI. The runtime remains
 # non-root and the Action mounts consumer repositories read-only.
-# hadolint ignore=DL3041
-RUN tdnf install -y git \
-    && tdnf clean all \
-    && rm -rf /var/cache/tdnf
+# Upgrade inherited zlib and BusyBox packages for published security fixes.
+# BusyBox CVE-2026-140044 is fixed in Alpine 3.24 by 1.37.0-r32.
+# Alpine security updates replace exact -rN package revisions. Upgrade at build
+# time to avoid stale constraints while retaining explicit Alpine base versions.
+# hadolint ignore=DL3018
+RUN apk upgrade --no-cache \
+    && apk add --no-cache git
 
 LABEL org.opencontainers.image.title="ADR Guard" \
       org.opencontainers.image.description="A .NET CLI for validating, maintaining, reviewing, analyzing impact, and verifying ADR-backed architectural drift." \

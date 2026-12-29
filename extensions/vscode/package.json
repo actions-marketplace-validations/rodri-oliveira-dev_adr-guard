@@ -3,7 +3,7 @@
   "publisher": "rodrioliveira",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "icon": "images/icon-vscode.png",
   "private": true,
   "license": "MIT",
@@ -368,12 +368,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "compile:tests": "tsc -p tsconfig.test.json",
     "build": "node esbuild.mjs",
-    "test:unit": "npm run compile:tests && node --test \"out/test/unit/*.test.js\"",
+    "test:unit": "npm run compile:tests && node --test \"out/test/unit/*.test.js\" \"test/unit/*.test.mjs\"",
+    "test:coverage": "npm run compile:tests && node scripts/collect-sonar-coverage.mjs",
     "test:integration": "npm run compile:tests && npm run build && vscode-test && node scripts/run-untrusted-tests.mjs",
     "test": "npm run test:unit && npm run test:integration",
     "test:l10n": "npm run compile:tests && node --test out/test/unit/localization.test.js",
     "package:list": "vsce ls --no-dependencies",
-    "package:vsix": "vsce package --no-dependencies",
+    "package:vsix": "node scripts/package-vsix.mjs",
     "test:readme-images": "node scripts/verify-readme-images.mjs",
     "test:vsix": "node scripts/verify-vsix.mjs",
     "vscode:prepublish": "npm run typecheck && npm run build"
@@ -386,14 +387,25 @@
     "@vscode/test-cli": "0.0.15",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.0.0",
+    "c8": "10.1.3",
     "esbuild": "0.28.2",
     "eslint": "10.0.1",
-    "linkedom": "0.18.12",
+    "linkedom": "0.18.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.71.1"
   },
   "overrides": {
     "diff": "8.0.3",
-    "serialize-javascript": "7.0.5"
+    "serialize-javascript": "7.1.3",
+    "qs": "6.16.1",
+    "@azure/msal-node": "7.1.1",
+    "glob": "14.0.6",
+    "minimatch": "11.0.10",
+    "cross-spawn": "7.1.1",
+    "css-what": "8.1.0",
+    "parse5": "8.1.1",
+    "linkedom": {
+      "htmlparser2": "12.0.0"
+    }
   }
 }

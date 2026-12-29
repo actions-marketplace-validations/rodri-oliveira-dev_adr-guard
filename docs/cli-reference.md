@@ -2,7 +2,7 @@
 
 > Availability: `init`, `.adrguard.yml`, and structured `check` output were published in ADR Guard v1.2.0. MADR 4.0 format selection was published in v1.3.0. See [GitHub Releases](https://github.com/rodri-oliveira-dev/adr-guard/releases) for exact artifacts.
 
-> Architecture impact analysis was introduced in v1.5.0, architectural drift in v1.6.0, and visual form contracts in v1.7.0. CLI 1.8.0 is published on [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard/1.8.0) and in its [GitHub Release](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.8.0).
+> Architecture impact analysis was introduced in v1.5.0, architectural drift in v1.6.0, and visual form contracts in v1.7.0. CLI `1.12.0` is published on [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard/1.12.0) and in the [GitHub Release](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.12.0), including relationship export; native MADR generation has been available since `1.11.0`.
 
 > The schema `1.0` visual-form contracts require CLI 1.7.0 or newer and a separately versioned compatible VS Code extension when used visually. CLI, extension, and MCP versions are independent.
 
@@ -13,10 +13,12 @@ This table mirrors the command dispatcher and built-in `--help`. Specialized gui
 | Command | Required inputs and principal options | Writes / external effects | Exit contract |
 | --- | --- | --- | --- |
 | `init [repository]` | Optional ADR directory, template, workflow generation, `--dry-run`, `--overwrite` | Writes configuration/template/workflow only when explicitly requested; dry run does not write | `0`, `2`, `3` |
+| `doctor [repository]` | Optional repository directory; no other options | Read-only local diagnostics; one bounded `git --version` probe; no network, provider, installation, or fix | `0` without errors, `2`, `3` |
 | `check [directory]` | Text/JSON/SARIF, ADR format, lifecycle/supersession, filename/placeholder/metadata/profile policy, optional changed/base ref and diagnostic baseline | Read-only; local Git read for `--changed` | `0` valid, `1` findings, `2`, `3` |
 | `baseline [directory] --output <file>` | Validation policy options; `--update` required to replace | Creates or explicitly replaces one versioned baseline | `0`, `2`, `3` |
 | `index [directory]` | Optional output, validation policy, `--catalog enriched` | Writes deterministic standard index or enriched catalog only after validation | `0`, `1`, `2`, `3` |
-| `new [directory]` | Human flow requires `--title`; structured flow requires `--form`; template/culture/filename options | Preview is read-only; create writes one `Proposed` ADR atomically | `0`, `1`, `2`, `3` |
+| `export relationships [directory]` | Optional repository-relative JSON output and validation/format policy | Atomically creates or replaces one deterministic relationship artifact; ADRs and Git remain unchanged | `0`, `2`, `3` |
+| `new [directory]` | Human flow requires `--title`; structured flow requires `--form`; ADR format/template/culture/filename options | Preview is read-only; create writes one proposed canonical or MADR ADR atomically | `0`, `1`, `2`, `3` |
 | `edit <adr-file> --form` | Schema `1.0` stdin request plus format/policy options and optional ADR directory | `load` is read-only; fingerprint-checked `save` atomically updates only the selected ADR | `0`, `1`, `2`, `3` |
 | `draft [directory]` | Title, context, provider, model; optional endpoint/files/existing ADRs/template/culture/preview | Calls the selected provider; preview does not write, create writes one `Proposed` ADR | `0`, `1`, `2`, `3` |
 | `review <adr-file>` | Provider/model; optional compare ref, context, deterministic policy, text/JSON/output | Provider call; ADR remains read-only; report file only with explicit `--output` | `0`, `1`, `2`, `3`, `4` |
@@ -36,6 +38,21 @@ adr-guard init [repository] [--adr-directory <path>]
 `repository` defaults to the invocation directory. Managed paths must be relative, stay inside that repository, and cannot traverse symbolic links/reparse points. `--dry-run` reports the exact planned files without writing. Repeating the same command does not rewrite unchanged files. Existing files cause an operational error unless `--overwrite` explicitly authorizes replacement.
 
 `--github-actions` writes `.github/workflows/adr-guard.yml` with `contents: read`, no provider credentials, and no write permission.
+
+## Diagnose a local environment
+
+> Release status: `doctor` is published in CLI 1.10.0.
+
+```text
+adr-guard doctor [repository]
+adr-guard doctor --help
+```
+
+`repository` defaults to the invocation directory. The command reports six checks in stable order: CLI identity, repository detection, strict `.adrguard.yml` configuration, the effective ADR directory, the current .NET runtime, and the optional local Git executable. Each line begins with `OK`, `WARNING`, or `ERROR`, includes a short diagnosis, and provides `Fix:` guidance when there is a safe manual action. A final summary counts each severity.
+
+The command is local and read-only. It does not read ADR contents, inspect provider credentials, access the network or Git remotes, install tools, create files/directories, or apply fixes. Configuration uses the same strict 64 KiB schema 1 loader and contained-path protections as other commands. Git detection invokes only a bounded local `git --version` probe with no shell.
+
+Warnings, including missing optional Git or absent configuration with legacy defaults, return `0`. Any `ERROR` returns operational exit `3`; invalid arguments return `2` on stderr. Paths in the report are limited to `.`, `.adrguard.yml`, and validated repository-relative paths; absolute paths and raw local process errors are not emitted.
 
 ## Configuration
 
@@ -63,12 +80,13 @@ Precedence is:
 2. `.adrguard.yml` value.
 3. The command's legacy default.
 
-Configured ADR directories apply when the positional directory is omitted from `check`, `index`, `new`, and `draft`. Configured templates apply only when `new`/`draft` do not receive an explicit template option. `review` continues to require an explicit target.
+Configured ADR directories apply when the positional directory is omitted from `check`, `index`, `export relationships`, `new`, and `draft`. Configured templates apply only when `new`/`draft` do not receive an explicit template option. Configured format, lifecycle, supersession, filename, and validation-profile policy applies to relationship export; explicit CLI options win. Configured `adr-format` also applies to `new`; explicit `--adr-format` wins and omission preserves `canonical`. `review` continues to require an explicit target.
 
 ## Create an ADR through a structured client
 
 ```text
 adr-guard new <directory> --form
+  [--adr-format canonical|madr-4]
   [--template minimal|extended | --template-file <path>]
   [--culture en-US|pt-BR] [--filename-policy <policy>]
 ```
@@ -77,11 +95,27 @@ adr-guard new <directory> --form
 
 The supported operations are:
 
-- `describe`: returns the selected template name, compatibility, and ordered field IDs with their required state. The native `minimal` template exposes required `context`, `decision`, and `consequences` fields. `extended` adds optional `decisionDrivers`, `optionsConsidered`, `rationale`, `positiveConsequences`, `negativeConsequences`, `risks`, and `references`.
+- `describe`: returns the selected template name, compatibility, and ordered field IDs with their required state. Canonical `minimal` exposes required `context`, `decision`, and `consequences`; canonical `extended` adds its existing optional fields. To preserve schema `1.0` clients, MADR reuses published IDs: required `context`, `optionsConsidered`, and `decision` map to `Context and Problem Statement`, `Considered Options`, and `Decision Outcome`; extended also exposes optional `decisionDrivers`, `consequences`, and `references` (`More Information`).
 - `preview`: requires `title` and the described string-valued `fields`; it validates and returns the prospective `path` and exact `markdown` with `written: false`, without writing, updating the index, or reserving an ID.
 - `create`: accepts the same content, reallocates the final ID under the creation lock, validates, and persists atomically. Its response returns the final `path` and `written: true`; it does not return the Markdown body.
 
-Only the native `minimal` and `extended` canonical templates can be mapped to structured fields. When `--template-file` is selected, `describe` returns `compatible: false` with reason `custom-template-field-mapping-unavailable`; `preview` and `create` reject that combination. Use the traditional creation flow for custom templates. `--culture` accepts `en-US` or `pt-BR` guidance, and filename policies remain the same as for traditional `new`.
+The native `minimal` and `extended` canonical and MADR templates can be mapped to structured fields without changing the schema `1.0` envelope; format selection remains a CLI/configuration concern outside JSON. Clients must call `describe` for the selected format instead of assuming field IDs. When `--template-file` is selected, `describe` returns `compatible: false` with reason `custom-template-field-mapping-unavailable`; `preview` and `create` reject that combination. Custom templates remain canonical-only. `--culture` accepts `en-US` or `pt-BR` guidance, and filename policies remain the same as for traditional `new`.
+
+The schema `1.0` MADR form intentionally omits distinct fields for `Confirmation` and `Pros and Cons of the Options`; traditional extended generation still includes editable guidance for those sections. Adding new field IDs that existing clients reject would require a new form schema version rather than a silent `1.0` change.
+
+> Availability: native `new --adr-format madr-4` generation is published in CLI 1.11.0.
+
+Traditional creation uses the same format selection:
+
+```text
+adr-guard new <directory> --title <title>
+  [--adr-format canonical|madr-4]
+  [--template minimal|extended | --template-file <path>]
+  [--culture en-US|pt-BR] [--filename-policy <policy>]
+  [--dry-run|--preview]
+```
+
+`canonical` remains the default. MADR output starts with `status: "proposed"` and passes the MADR validator before persistence. `--template-file` cannot be combined with `madr-4`.
 
 ```json
 {"schemaVersion":"1.0","operation":"describe"}
@@ -128,13 +162,32 @@ Field IDs are opaque per-load identifiers; clients must not infer or hard-code t
 
 ## Check output
 
-> Release candidate: `--diagnostic-locations` is included in the unpublished CLI 1.9.0 candidate, not in the currently published CLI 1.8.0 package. Use it only with a validated 1.9.0 local package or source build until that version is publicly verified.
+> Published availability: `--diagnostic-locations` is available in CLI 1.9.0 and remains opt-in. Older packages keep the previous file-level JSON/SARIF behavior.
 
 ```text
 adr-guard check [directory] [--format text|json|sarif] [--diagnostic-locations]
 ```
 
 `text` remains the default. JSON uses schema version `1.0`; SARIF uses version `2.1.0`. `--diagnostic-locations` opts machine reports into evidenced one-based line/column properties or SARIF regions; it omits locations that cannot be proven. Without the flag, the existing report shape is preserved for strict clients. Both formats are written to stdout on success and ADR validation failure, while operational diagnostics use stderr. Exit codes remain `0` for valid, `1` for ADR diagnostics, `2` for invalid usage/configuration, and `3` for operational failure.
+
+## Export ADR relationships
+
+> Availability: `export relationships` is published in CLI `1.12.0`.
+
+```text
+adr-guard export relationships [directory] [--output <file.json>]
+  [--adr-format canonical|madr-4]
+  [--lifecycle-statuses <mapping>] [--conventional-supersession]
+  [--filename-policy <policy>] [--validation-profile <profile>]
+```
+
+The command exports schema `1.0` ADR metadata, every declared supported relationship, and attributable Core validation issues. The default output is `<repository-root>/.adr-guard/relationships.json`; `--output` is repository-root-relative. Output must use `.json`, remain within the repository, and avoid symbolic-link/reparse-point traversal. Missing directories are created, and an existing artifact is replaced only by promoting a complete UTF-8 temporary file in the same directory.
+
+Input is bounded to 1,000 Markdown files of 524,288 bytes each and must be valid UTF-8; symbolic links and reparse points are skipped before content is read. Relationship `resolution` is `resolved`, `ambiguous`, or `unresolved`. `resolved` proves only that the declared target identifies one ADR; semantic failures such as cycles remain explicit in `issues`.
+
+Stable field/array ordering, portable repository-relative paths, and the absence of timestamps make repeated equivalent runs byte-identical. Validation issues do not block generation or change success exit `0`. Invalid usage/configuration returns `2`; unsafe input/output, cancellation, and I/O failures return `3`. The command is offline, uses the same Core relationship producer as MCP, and does not edit ADRs, the Markdown index, configuration, or Git. `generatedFrom` is omitted to avoid implicit Git state and preserve the smallest deterministic contract. See the [schema and integration contract](adr-relationships-export-v1.md).
+
+A successful export means that the artifact was written; it does not mean that every relationship is valid. The [GitHub Actions example](examples/github-action-relationships-export.yml) uploads the artifact for external consumption while keeping advisory or mandatory `check` enforcement as a separate step.
 
 ## Architecture impact
 

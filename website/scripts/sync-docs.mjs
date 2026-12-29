@@ -32,6 +32,7 @@ const product = [
   ['docs/mcp-tools.md', 'product/mcp-tools.md'],
   ['docs/mcp-security.md', 'product/mcp-security.md'],
   ['docs/mcp-release.md', 'product/mcp-release.md'],
+  ['docs/architecture-agent.md', 'product/architecture-agent.md'],
   ['docs/container.md', 'product/containers.md'],
   ['docs/draft-templates.md', 'product/ai-drafting.md'],
   ['docs/adr-review.md', 'product/ai-review.md'],
@@ -47,6 +48,7 @@ const product = [
 
 const references = [
   ['docs/documentation-audit.md', 'reference/generated/documentation-audit.md'],
+  ['docs/adr-relationships-export-v1.md', 'reference/generated/adr-relationships-export-v1.md'],
   ['docs/adr-review-policy-v1.md', 'reference/generated/review-policy-v1.md'],
   ['docs/github-action-security.md', 'reference/generated/github-action-security.md'],
   ['docs/github-action-review.md', 'reference/generated/github-action-review.md'],

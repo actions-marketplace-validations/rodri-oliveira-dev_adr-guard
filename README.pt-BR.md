@@ -4,11 +4,11 @@
 [![CLI NuGet](https://img.shields.io/nuget/v/RodriOliveira.AdrGuard.svg?label=CLI%20NuGet)](https://www.nuget.org/packages/RodriOliveira.AdrGuard)
 [![MCP NuGet](https://img.shields.io/nuget/v/RodriOliveira.AdrGuard.Mcp.svg?label=MCP%20NuGet)](https://www.nuget.org/packages/RodriOliveira.AdrGuard.Mcp)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/rodrioliveira.adr-guard?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard)
-[![Release da CLI no GitHub](https://img.shields.io/github/v/release/rodri-oliveira-dev/adr-guard?filter=v*&sort=semver&label=release%20da%20CLI)](https://github.com/rodri-oliveira-dev/adr-guard/releases?q=v1.8.0)
+[![Release da CLI no GitHub](https://img.shields.io/github/v/release/rodri-oliveira-dev/adr-guard?filter=v*&sort=semver&label=release%20da%20CLI)](https://github.com/rodri-oliveira-dev/adr-guard/releases)
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)
 [![License](https://img.shields.io/github/license/rodri-oliveira-dev/adr-guard)](LICENSE)
 
-[English](README.md) · [Portal de documentação](https://rodri-oliveira-dev.github.io/adr-guard/pt-br/) · [Documentação em Markdown](docs/index.pt-BR.md) · [Changelog](CHANGELOG.md)
+[English](README.md) · [Portal de documentação](https://rodrioliveira.com/adr-guard/pt-br/) · [Documentação em Markdown](docs/index.pt-BR.md) · [Changelog](CHANGELOG.md) · [Acessibilidade](ACCESSIBILITY.md#português-brasil)
 
 **Entenda decisões arquiteturais. Registre a justificativa. Preserve um histórico confiável.**
 
@@ -30,6 +30,7 @@ Está começando? Siga o guia progressivo:
 - valida estrutura canônica, nomes, status, seções, links, IDs e relacionamentos de substituição;
 - suporta validação MADR 4.0 separada e opcional;
 - gera um índice Markdown determinístico somente depois da validação;
+- exporta metadados de ADR, relacionamentos declarados e issues de validação como JSON determinístico no schema `1.0` para integrações externas;
 - oferece checks incrementais com Git, baselines de diagnóstico e relatórios JSON/SARIF;
 - oferece [análise consultiva de impacto arquitetural](docs/guides/architecture-impact-analysis.pt-BR.md), opcional e baseada em mapeamentos ADR-código explícitos;
 - verifica [drift arquitetural e evidências de fitness](docs/guides/architectural-drift.pt-BR.md) de forma opcional, sem avaliar MSBuild nem tratar evidência ausente como conformidade;
@@ -47,7 +48,7 @@ dotnet tool install --global RodriOliveira.AdrGuard
 adr-guard --version
 ```
 
-Atualize uma instalação com `dotnet tool update --global RodriOliveira.AdrGuard`. O GitHub Packages também está disponível como registro secundário autenticado para a CLI. O [pacote MCP 1.0.0](https://www.nuget.org/packages/RodriOliveira.AdrGuard.Mcp/1.0.0) independente está publicado no NuGet.org; consulte a [distribuição do MCP](docs/mcp-release.pt-BR.md) para saber sobre o GitHub Packages opcional e a publicação retroativa segura da versão existente. CLI `1.9.0` e MCP `1.0.1` estão preparados, mas não publicados; use as notas da [CLI](docs/releases/v1.9.0.pt-BR.md) e do [MCP](docs/releases/mcp-v1.0.1.pt-BR.md) para validação local e passos pós-publicação. Consulte as [Releases do GitHub](https://github.com/rodri-oliveira-dev/adr-guard/releases) ou os badges do NuGet para as versões públicas atuais.
+Atualize uma instalação com `dotnet tool update --global RodriOliveira.AdrGuard`. Verifique a CLI publicada atualmente no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard) e na página de [Releases do GitHub](https://github.com/rodri-oliveira-dev/adr-guard/releases). MCP e VS Code são publicados e versionados de forma independente. Consulte a [matriz de compatibilidade](docs/compatibility.pt-BR.md) para o snapshot verificado por canal, sem inferir publicação a partir de metadados do código ou de uma tag.
 
 ## Início rápido
 
@@ -65,7 +66,17 @@ adr-guard check docs/adr
 adr-guard index docs/adr
 ```
 
-`check` valida o conjunto. `index` valida novamente e cria ou atualiza `docs/adr/README.md`; `new` não atualiza o índice automaticamente. Leia o [tutorial da primeira ADR](docs/guides/getting-started.pt-BR.md) para o fluxo completo.
+`check` valida o conjunto. `index` valida novamente e cria ou atualiza `docs/adr/README.md`; `new` não atualiza o índice automaticamente. Leia o [tutorial da primeira ADR](docs/guides/getting-started.pt-BR.md) para o fluxo publicado completo.
+
+A CLI 1.12.0 adiciona o exportador de relacionamentos. Com uma CLI que informe a versão 1.12.0, execute:
+
+```bash
+adr-guard export relationships docs/adr
+```
+
+Ele grava `.adr-guard/relationships.json` para ferramentas como o Align e conclui com sucesso mesmo quando o artefato registra issues de validação. Consulte o [contrato de exportação](docs/adr-relationships-export-v1.pt-BR.md) para detalhes de integração.
+
+A CLI 1.10.0 publicada inclui o comando somente leitura `adr-guard doctor [repositório]` para diagnóstico local da CLI, repositório, configuração, diretório de ADRs, .NET e Git opcional. Ele nunca aplica correções nem acessa a rede. Consulte a [referência da CLI](docs/cli-reference.pt-BR.md#diagnosticar-o-ambiente-local); o comando não está disponível no pacote anterior da CLI 1.9.0.
 
 ## Escolha a estrutura certa
 
@@ -74,7 +85,7 @@ adr-guard index docs/adr
 | Minimal | Contexto, escolha, justificativa e consequências centrais bastam | Gerado por `new`/`draft`; validação canônica |
 | Extended | Opções, direcionadores, riscos ou impacto entre equipes precisam estar explícitos | Gerado por `new`/`draft`; validação canônica; **não é MADR** |
 | Custom | A equipe precisa de perguntas ou seções canônicas adicionais | Um arquivo local estrito via `--template-file`; não aceita Markdown arbitrário |
-| MADR 4.0 | A equipe escolhe deliberadamente a estrutura externa MADR | Escrito separadamente; `--adr-format madr-4` opcional; sem gerador MADR no `new` |
+| MADR 4.0 | A equipe escolhe deliberadamente a estrutura externa MADR | Geração nativa por `new --adr-format madr-4` na CLI 1.11.0 publicada; o canônico continua padrão |
 
 Consulte a [matriz de seleção](docs/decision-design/choosing-a-template.pt-BR.md), os [exemplos completos](docs/examples/README.pt-BR.md), o [contrato Custom](docs/custom-templates.pt-BR.md) e o [guia MADR](docs/madr-4.pt-BR.md).
 
@@ -82,12 +93,19 @@ Consulte a [matriz de seleção](docs/decision-design/choosing-a-template.pt-BR.
 
 | Integração | Uso | Guia |
 | --- | --- | --- |
-| GitHub Action | Validar, indexar ou executar review/análise de impacto arquitetural explícitos em runners Linux compatíveis | [Guia de consumo](docs/github-action.pt-BR.md) |
+| GitHub Action | Validar, indexar ou executar review/análise de impacto explícitos; o source atual também adapta verificação de drift somente leitura | [Guia de consumo](docs/github-action.pt-BR.md) |
 | VS Code | Gestão visual de ADRs, fluxos de arquitetura/governança, comandos, diagnósticos em Problems e ADR Explorer por uma CLI compatível instalada | [Guia da extensão](extensions/vscode/README.pt-BR.md) |
 | Servidor MCP | Oferecer a agentes compatíveis acesso estruturado e somente leitura a descoberta, validação, impacto e drift | [Visão geral do MCP](docs/mcp.pt-BR.md) |
+| Architecture Agent (somente código-fonte) | Consultar evidência MCP local sem modelo, solicitar opcionalmente síntese OpenAI limitada e supervisionar uma criação `Proposed` autorizada por fingerprint pela CLI | [Guia de desenvolvimento](docs/architecture-agent.pt-BR.md) |
 | Containers | Executar a mesma CLI versionada por GHCR ou Docker Hub | [Guia de container e cadeia de suprimentos](docs/container.pt-BR.md) |
 | Relatórios de CI | Produzir validação em texto, JSON ou SARIF | [Relatórios de check](docs/check-reports.pt-BR.md) |
 | Agent Skills | Oferecer instruções portáveis a agentes para fluxos de ADR e CLI controlados por pessoas | [Guia de Skills](docs/skills/README.pt-BR.md) |
+
+O Architecture Agent somente para desenvolvimento é diferente da CLI publicada, do servidor MCP e das Skills portáveis: ele os orquestra, mas não possui pacote, instalador, contêiner, manifesto nem canal de release. Consulte o guia para pré-requisitos de build local, configuração explícita, diagrama de arquitetura, limites de privacidade/custo, criação supervisionada, troubleshooting e estado atual de distribuição.
+
+### Veja o ADR Guard na prática
+
+O [repositório demonstrativo do ADR Guard](https://github.com/rodri-oliveira-dev/adr-guard-demo) apresenta o ciclo completo de validação no GitHub Actions: um Architecture Decision Record intencionalmente incompleto falha na verificação determinística do modo `check` e passa depois que o documento é corrigido. Acompanhe o [pull request da demonstração](https://github.com/rodri-oliveira-dev/adr-guard-demo/pull/1) ou consulte o [guia da GitHub Action](docs/github-action.pt-BR.md#demonstração-real-no-github-actions) para ver as execuções verificadas.
 
 ### Qualidade de código do repositório (opcional)
 
@@ -95,21 +113,21 @@ Mantenedores podem habilitar [verificações SonarQube Cloud](docs/sonarqube-clo
 
 ### Arquitetura interna de runtime
 
-A CLI e o servidor MCP são executáveis separados que referenciam a mesma biblioteca de classes interna `AdrGuard.Core`. O Core contém o comportamento determinístico compartilhado de parsing, validação, configuração, inventário Git, impacto e drift; ele não depende de nenhum executável e não é um produto ou pacote NuGet independente. Pacotes e containers gerados deste código-fonte após a extração levam a CLI e o Core, enquanto pacotes MCP versionados independentemente e gerados deste código-fonte levam MCP e Core sem incluir o executável da CLI. Essa mudança no código-fonte não altera os artefatos já publicados da CLI `1.8.0` ou do MCP `1.0.0`. VS Code e GitHub Action continuam sendo adaptadores do contrato da CLI e não reimplementam regras do Core. Consulte a [ADR 0008](docs/adr/0008-extract-an-internal-shared-core.md) e a [matriz de compatibilidade](docs/compatibility.pt-BR.md).
+A CLI e o servidor MCP são executáveis separados que referenciam a mesma biblioteca de classes interna `AdrGuard.Core`. O Core contém o comportamento determinístico compartilhado de parsing, validação, configuração, inventário Git, impacto, drift e exportação de relacionamentos; ele não depende de nenhum executável e não é um produto ou pacote NuGet independente. Os pacotes da CLI incluem CLI e Core. Os pacotes MCP incluem MCP e Core sem o executável da CLI. VS Code e GitHub Action continuam sendo adaptadores do contrato da CLI e não reimplementam regras do Core. Consulte a [ADR 0008](docs/adr/0008-extract-an-internal-shared-core.md) e a [matriz de compatibilidade](docs/compatibility.pt-BR.md).
 
-Situação das releases (verificada em 20/10/2026): a CLI `1.8.0` está publicada no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard/1.8.0) e em sua [GitHub Release](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.8.0); `1.9.0` não está publicada. A extensão VS Code `1.1.0` está publicada no [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard). O MCP `1.0.0` está publicado de forma independente no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard.Mcp/1.0.0), em sua [GitHub Release](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/mcp/v1.0.0) e no MCP Registry; `1.0.1` não está publicado. Consulte a [matriz de compatibilidade](docs/compatibility.pt-BR.md) para os limites exatos entre componentes.
+A publicação é acompanhada de forma independente para a CLI no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard) e nas [Releases do GitHub](https://github.com/rodri-oliveira-dev/adr-guard/releases), para o MCP no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard.Mcp) e para o VS Code no [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard). A tag de compatibilidade `v1` da Action só acompanha uma release exata da CLI pelo workflow controlado de release. Consulte a [matriz de compatibilidade](docs/compatibility.pt-BR.md) para as versões verificadas e os limites exatos entre componentes.
 
 A [extensão ADR Guard para VS Code publicada](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard) inclui listagem visual de ADRs, criação orientada, edição e configurações. Essas telas exigem os contratos de formulário da CLI 1.7.0. As versões da extensão e da CLI permanecem independentes.
 
 ![Listagem visual do ADR Guard no Extension Development Host do VS Code](website/public/images/vscode/adr-list.png)
 
-Consulte o [código-fonte e guia de instalação da extensão](extensions/vscode/README.pt-BR.md) e o [Guia Visual do VS Code](https://rodri-oliveira-dev.github.io/adr-guard/pt-br/product/vscode-visual-guide/) no portal para o passo a passo completo da interface.
+Consulte o [código-fonte e guia de instalação da extensão](extensions/vscode/README.pt-BR.md) e o [Guia Visual do VS Code](https://rodrioliveira.com/adr-guard/pt-br/product/vscode-visual-guide/) no portal para o passo a passo completo da interface.
 
 A criação e a edição estruturadas de ADRs estão implementadas para clientes visuais confiáveis, como a extensão VS Code. Uma CLI compatível da linha 1.7.0 expõe `new <diretório> --form` e `edit <arquivo> --form` como contratos JSON versionados por stdin/stdout; eles não são formulários interativos do terminal. O fluxo tradicional `new --title` continua sendo o caminho voltado a pessoas na linha de comando, inclusive para templates personalizados com restrições. Consulte o [guia de criação](docs/creation.pt-BR.md), a [referência dos contratos da CLI](docs/cli-reference.pt-BR.md) e o [guia da extensão](extensions/vscode/README.pt-BR.md). Confirme que as versões da CLI e da extensão que oferecem os formulários visuais foram publicadas antes de depender delas.
 
-A [Action no GitHub Marketplace](https://github.com/marketplace/actions/adr-guard-architecture-decision-validator) e a [extensão no Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard) estão publicadas. A tag móvel `@v1` está publicada e suporta `check`, `index`, `review` opcional desde a v1.1.6 e `impact` opcional desde a v1.5.0. Na v1.6.0, `drift` é disponibilizado por meio da CLI/container direto, assim como `new` e `draft`; não é um modo da Action composta. A extensão não inclui a CLI.
+A [Action no GitHub Marketplace](https://github.com/marketplace/actions/adr-guard-architecture-decision-validator) e a [extensão no Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard) estão publicadas. A tag móvel `@v1` está publicada, aponta para a release publicada mais recente da CLI na série 1.x e suporta `check`, `index`, `review` opcional desde a v1.1.6, `impact` opcional desde a v1.5.0 e `drift` somente leitura desde a v1.10.0. A Action não expõe `export relationships`, e a extensão não inclui a CLI.
 
-A release independente MCP `1.0.0` pode ser instalada com `dotnet tool install --global RodriOliveira.AdrGuard.Mcp --version 1.0.0`. Seu backfill autenticado para GitHub Packages continua sendo uma etapa manual de distribuição; NuGet.org é a fonte recomendada. Consulte a [configuração do MCP](docs/mcp-configuration.pt-BR.md), as [ferramentas disponíveis](docs/mcp-tools.pt-BR.md), a [integração com VS Code](extensions/vscode/README.pt-BR.md#integração-mcp) e [segurança e permissões](docs/mcp-security.pt-BR.md).
+A release independente MCP `1.0.1` pode ser instalada com `dotnet tool install --global RodriOliveira.AdrGuard.Mcp --version 1.0.1`. Consulte a [configuração do MCP](docs/mcp-configuration.pt-BR.md), as [ferramentas disponíveis](docs/mcp-tools.pt-BR.md), a [integração com VS Code](extensions/vscode/README.pt-BR.md#integração-mcp) e [segurança e permissões](docs/mcp-security.pt-BR.md).
 
 ## Agent Skills (P0 + P1)
 
@@ -140,11 +158,11 @@ O projeto usa .NET 10. Para compilar e testar a partir do código:
 
 ```bash
 dotnet restore AdrGuard.slnx
-dotnet build AdrGuard.slnx --no-restore
-dotnet test AdrGuard.slnx --no-build
+dotnet build AdrGuard.slnx --configuration Release --no-restore
+dotnet test --solution AdrGuard.slnx --configuration Release --no-build
 ```
 
-Issues e pull requests focados são bem-vindos. Use o [issue tracker](https://github.com/rodri-oliveira-dev/adr-guard/issues) para propostas e bugs reproduzíveis, [SUPPORT.md](SUPPORT.md) para suporte e [SECURITY.md](SECURITY.md) para relatar vulnerabilidades de forma privada.
+Issues e pull requests focados são bem-vindos. Use o [issue tracker](https://github.com/rodri-oliveira-dev/adr-guard/issues) para propostas de escopo definido e bugs reproduzíveis, o [GitHub Discussions](https://github.com/rodri-oliveira-dev/adr-guard/discussions) para dúvidas, ideias iniciais e compartilhamento de experiências, o [SUPPORT.md](SUPPORT.md) para orientações de suporte e o [SECURITY.md](SECURITY.md) para relatar vulnerabilidades de forma privada.
 
 ## Releases e licença
 

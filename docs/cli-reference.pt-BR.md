@@ -2,7 +2,7 @@
 
 > Disponibilidade: `init`, `.adrguard.yml` e a saída estruturada de `check` foram publicados no ADR Guard v1.2.0. A seleção do formato MADR 4.0 foi publicada na v1.3.0. Consulte as [Releases do GitHub](https://github.com/rodri-oliveira-dev/adr-guard/releases) para os artefatos exatos.
 
-> A análise de impacto arquitetural foi introduzida na v1.5.0, o drift arquitetural na v1.6.0 e os contratos de formulário visual na v1.7.0. A CLI 1.8.0 está publicada no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard/1.8.0) e em sua [GitHub Release](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.8.0).
+> A análise de impacto arquitetural foi introduzida na v1.5.0, o drift arquitetural na v1.6.0 e os contratos de formulário visual na v1.7.0. A CLI `1.12.0` está publicada no [NuGet.org](https://www.nuget.org/packages/RodriOliveira.AdrGuard/1.12.0) e na [GitHub Release](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.12.0), incluindo a exportação de relacionamentos; a geração MADR nativa está disponível desde a `1.11.0`.
 
 > Os contratos de formulário visual no schema `1.0` exigem CLI 1.7.0 ou superior e, no uso visual, uma extensão VS Code compatível e versionada separadamente. Versões da CLI, extensão e MCP são independentes.
 
@@ -13,10 +13,12 @@ Esta tabela espelha o dispatcher e o `--help` embutido. Os guias especializados 
 | Comando | Entradas obrigatórias e opções principais | Escritas / efeitos externos | Contrato de saída |
 | --- | --- | --- | --- |
 | `init [repositório]` | Diretório de ADR, template, geração de workflow, `--dry-run` e `--overwrite` opcionais | Grava configuração/template/workflow somente quando solicitado; dry run não grava | `0`, `2`, `3` |
+| `doctor [repositório]` | Diretório do repositório opcional; sem outras opções | Diagnóstico local somente leitura; uma consulta limitada `git --version`; sem rede, provider, instalação ou correção | `0` sem erros, `2`, `3` |
 | `check [diretório]` | Texto/JSON/SARIF, formato, lifecycle/supersession, políticas de nome/placeholder/metadados/perfil, changed/base ref e baseline opcionais | Somente leitura; lê Git local com `--changed` | `0` válido, `1` achados, `2`, `3` |
 | `baseline [diretório] --output <arquivo>` | Opções de política; `--update` obrigatório para substituir | Cria ou substitui explicitamente um baseline versionado | `0`, `2`, `3` |
 | `index [diretório]` | Saída e política opcionais; `--catalog enriched` | Grava índice padrão determinístico ou catálogo enriquecido somente após validação | `0`, `1`, `2`, `3` |
-| `new [diretório]` | Fluxo humano exige `--title`; fluxo estruturado exige `--form`; opções de template/cultura/nome | Prévia não grava; criação persiste uma ADR `Proposed` atomicamente | `0`, `1`, `2`, `3` |
+| `export relationships [diretório]` | Saída JSON opcional relativa ao repositório e políticas de validação/formato | Cria ou substitui atomicamente um artefato determinístico de relacionamentos; ADRs e Git permanecem inalterados | `0`, `2`, `3` |
+| `new [diretório]` | Fluxo humano exige `--title`; fluxo estruturado exige `--form`; opções de formato/template/cultura/nome | Prévia não grava; criação persiste uma ADR canônica ou MADR proposta atomicamente | `0`, `1`, `2`, `3` |
 | `edit <arquivo-adr> --form` | Requisição stdin schema `1.0`, opções de formato/política e diretório ADR opcional | `load` é somente leitura; `save` com fingerprint atualiza atomicamente apenas a ADR selecionada | `0`, `1`, `2`, `3` |
 | `draft [diretório]` | Título, contexto, provider e modelo; endpoint/arquivos/ADRs/template/cultura/prévia opcionais | Chama o provider; prévia não grava; criação persiste uma ADR `Proposed` | `0`, `1`, `2`, `3` |
 | `review <arquivo-adr>` | Provider/modelo; ref comparativa, contexto, política determinística, texto/JSON/saída opcionais | Chama o provider; ADR permanece somente leitura; relatório em arquivo apenas com `--output` | `0`, `1`, `2`, `3`, `4` |
@@ -36,6 +38,21 @@ adr-guard init [repositório] [--adr-directory <caminho>]
 `repositório` usa o diretório de invocação por padrão. Caminhos gerenciados devem ser relativos, permanecer dentro do repositório e não podem atravessar links simbólicos/reparse points. `--dry-run` relata exatamente os arquivos planejados sem gravar. Repetir o mesmo comando não regrava arquivos inalterados. Arquivos existentes causam erro operacional, salvo quando `--overwrite` autoriza explicitamente a substituição.
 
 `--github-actions` grava `.github/workflows/adr-guard.yml` com `contents: read`, sem credenciais de provider e sem permissão de escrita.
+
+## Diagnosticar o ambiente local
+
+> Status da release: `doctor` está publicado na CLI 1.10.0.
+
+```text
+adr-guard doctor [repositório]
+adr-guard doctor --help
+```
+
+`repositório` usa o diretório de invocação por padrão. O comando relata seis checks em ordem estável: identidade da CLI, detecção do repositório, configuração estrita `.adrguard.yml`, diretório efetivo de ADRs, runtime .NET atual e executável Git local opcional. Cada linha começa com `OK`, `WARNING` ou `ERROR`, inclui um diagnóstico curto e apresenta orientação `Fix:` quando existe uma ação manual segura. Um resumo final conta cada severidade.
+
+O comando é local e somente leitura. Ele não lê o conteúdo das ADRs, inspeciona credenciais de providers, acessa a rede ou remotes Git, instala ferramentas, cria arquivos/diretórios nem aplica correções. A configuração usa o mesmo loader estrito de 64 KiB do schema 1 e as mesmas proteções de contenção de paths dos outros comandos. A detecção do Git executa apenas uma consulta local e limitada `git --version`, sem shell.
+
+Warnings, inclusive Git opcional ausente ou configuração ausente com defaults legados, retornam `0`. Qualquer `ERROR` retorna exit operacional `3`; argumentos inválidos retornam `2` no stderr. Os paths do relatório ficam limitados a `.`, `.adrguard.yml` e paths relativos já validados dentro do repositório; paths absolutos e erros brutos de processos locais não são exibidos.
 
 ## Configuração
 
@@ -63,12 +80,13 @@ A precedência é:
 2. Valor de `.adrguard.yml`.
 3. Default legado do comando.
 
-O diretório configurado é aplicado quando o argumento posicional é omitido em `check`, `index`, `new` e `draft`. O template configurado é aplicado somente quando `new`/`draft` não recebem opção explícita. `review` continua exigindo target explícito.
+O diretório configurado é aplicado quando o argumento posicional é omitido em `check`, `index`, `export relationships`, `new` e `draft`. O template configurado é aplicado somente quando `new`/`draft` não recebem opção explícita. As políticas configuradas de formato, ciclo de vida, substituição, nome de arquivo e perfil de validação se aplicam à exportação; opções explícitas da CLI prevalecem. `adr-format` configurado também vale para `new`; `--adr-format` explícito prevalece e a omissão preserva `canonical`. `review` continua exigindo target explícito.
 
 ## Criar uma ADR por um cliente estruturado
 
 ```text
 adr-guard new <diretório> --form
+  [--adr-format canonical|madr-4]
   [--template minimal|extended | --template-file <caminho>]
   [--culture en-US|pt-BR] [--filename-policy <política>]
 ```
@@ -77,11 +95,27 @@ adr-guard new <diretório> --form
 
 As operações aceitas são:
 
-- `describe`: retorna nome, compatibilidade e IDs ordenados dos campos do template, indicando os obrigatórios. O template nativo `minimal` expõe `context`, `decision` e `consequences` obrigatórios. `extended` acrescenta `decisionDrivers`, `optionsConsidered`, `rationale`, `positiveConsequences`, `negativeConsequences`, `risks` e `references` opcionais.
+- `describe`: retorna nome, compatibilidade e IDs ordenados dos campos do template, indicando os obrigatórios. O `minimal` canônico expõe `context`, `decision` e `consequences`; o `extended` canônico acrescenta os campos opcionais existentes. Para preservar clientes schema `1.0`, MADR reutiliza IDs publicados: `context`, `optionsConsidered` e `decision` obrigatórios mapeiam para `Context and Problem Statement`, `Considered Options` e `Decision Outcome`; extended também expõe `decisionDrivers`, `consequences` e `references` (`More Information`) opcionais.
 - `preview`: exige `title` e os `fields` de strings descritos; valida e retorna `path` provável, `markdown` exato e `written: false`, sem gravar, atualizar o índice ou reservar ID.
 - `create`: recebe o mesmo conteúdo, realoca o ID definitivo sob o lock de criação, valida e persiste atomicamente. A resposta retorna o `path` final e `written: true`, sem devolver o corpo Markdown.
 
-Somente os templates canônicos nativos `minimal` e `extended` podem ser mapeados para campos estruturados. Com `--template-file`, `describe` retorna `compatible: false` e o motivo `custom-template-field-mapping-unavailable`; `preview` e `create` rejeitam essa combinação. Use a criação tradicional para templates personalizados. `--culture` aceita instruções `en-US` ou `pt-BR`, e as políticas de nome permanecem iguais às de `new` tradicional.
+Os templates nativos `minimal` e `extended`, canônicos ou MADR, podem ser mapeados para campos estruturados sem alterar o envelope schema `1.0`; a seleção de formato continua sendo assunto de CLI/configuração fora do JSON. Clientes devem chamar `describe` para o formato selecionado, sem presumir IDs. Com `--template-file`, `describe` retorna `compatible: false` e o motivo `custom-template-field-mapping-unavailable`; `preview` e `create` rejeitam essa combinação. Templates personalizados continuam exclusivamente canônicos. `--culture` aceita instruções `en-US` ou `pt-BR`, e as políticas de nome permanecem iguais às de `new` tradicional.
+
+O formulário MADR schema `1.0` omite intencionalmente campos distintos para `Confirmation` e `Pros and Cons of the Options`; a geração extended tradicional ainda inclui orientação editável nessas seções. Adicionar IDs novos que clientes existentes rejeitam exigiria uma nova versão do schema de formulário, não uma mudança silenciosa em `1.0`.
+
+> Disponibilidade: a geração nativa por `new --adr-format madr-4` está publicada na CLI 1.11.0.
+
+A criação tradicional usa a mesma seleção de formato:
+
+```text
+adr-guard new <diretório> --title <título>
+  [--adr-format canonical|madr-4]
+  [--template minimal|extended | --template-file <caminho>]
+  [--culture en-US|pt-BR] [--filename-policy <política>]
+  [--dry-run|--preview]
+```
+
+`canonical` continua sendo o padrão. A saída MADR começa com `status: "proposed"` e passa pelo validador MADR antes da persistência. `--template-file` não pode ser combinado com `madr-4`.
 
 ```json
 {"schemaVersion":"1.0","operation":"describe"}
@@ -128,13 +162,32 @@ IDs de campo são identificadores opacos de cada carregamento; clientes não dev
 
 ## Saída do check
 
-> Candidata a release: `--diagnostic-locations` está incluída na candidata não publicada da CLI 1.9.0, não no pacote atualmente publicado da CLI 1.8.0. Use a opção somente com um pacote local 1.9.0 validado ou build do código-fonte até que essa versão seja verificada publicamente.
+> Disponibilidade publicada: `--diagnostic-locations` está disponível na CLI 1.9.0 e continua opcional. Pacotes anteriores preservam o comportamento JSON/SARIF limitado ao arquivo.
 
 ```text
 adr-guard check [diretório] [--format text|json|sarif] [--diagnostic-locations]
 ```
 
 `text` permanece como default. JSON usa schema `1.0`; SARIF usa `2.1.0`. `--diagnostic-locations` habilita linha/coluna baseadas em um ou regiões SARIF somente quando há evidência; posições não comprovadas são omitidas. Sem a flag, o formato existente do relatório é preservado para clientes estritos. Ambos são gravados no stdout em sucesso e falha de validação; diagnósticos operacionais usam stderr. Os exit codes continuam `0` para válido, `1` para diagnósticos ADR, `2` para uso/configuração inválida e `3` para falha operacional.
+
+## Exportar relacionamentos ADR
+
+> Disponibilidade: `export relationships` está publicado na CLI `1.12.0`.
+
+```text
+adr-guard export relationships [diretório] [--output <arquivo.json>]
+  [--adr-format canonical|madr-4]
+  [--lifecycle-statuses <mapeamento>] [--conventional-supersession]
+  [--filename-policy <política>] [--validation-profile <perfil>]
+```
+
+O comando exporta metadados de ADR no schema `1.0`, todos os relacionamentos declarados suportados e issues atribuíveis da validação do Core. A saída padrão é `<raiz-do-repositório>/.adr-guard/relationships.json`; `--output` é relativo à raiz do repositório. A saída deve usar `.json`, permanecer dentro do repositório e evitar travessia por links simbólicos/reparse points. Diretórios ausentes são criados, e um artefato existente só é substituído pela promoção de um arquivo temporário UTF-8 completo no mesmo diretório.
+
+A entrada é limitada a 1.000 arquivos Markdown com até 524.288 bytes cada e deve conter UTF-8 válido; links simbólicos e reparse points são ignorados antes da leitura do conteúdo. A `resolution` do relacionamento é `resolved`, `ambiguous` ou `unresolved`. `resolved` comprova apenas que o destino declarado identifica uma ADR; falhas semânticas, como ciclos, permanecem explícitas em `issues`.
+
+Ordem estável de campos/arrays, caminhos portáteis relativos ao repositório e ausência de timestamps tornam execuções equivalentes byte a byte idênticas. Issues de validação não impedem a geração nem alteram o exit code de sucesso `0`. Uso/configuração inválidos retornam `2`; entrada/saída insegura, cancelamento e falhas de I/O retornam `3`. O comando é offline, usa o mesmo produtor de relacionamentos do Core que o MCP e não edita ADRs, índice Markdown, configuração ou Git. `generatedFrom` foi omitido para evitar estado Git implícito e preservar o menor contrato determinístico. Consulte o [schema e contrato de integração](adr-relationships-export-v1.pt-BR.md).
+
+Uma exportação bem-sucedida significa que o artefato foi gravado; ela não significa que todos os relacionamentos são válidos. O [exemplo de GitHub Actions](examples/github-action-relationships-export.yml) faz upload do artefato para consumo externo e mantém o enforcement consultivo ou obrigatório de `check` como uma etapa separada.
 
 ## Impacto arquitetural
 

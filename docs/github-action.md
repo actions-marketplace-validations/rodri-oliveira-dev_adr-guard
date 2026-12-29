@@ -2,16 +2,16 @@
 
 > **Publication status:** the reusable Action is published, and the compatibility tag `v1` is published and moving. The public `v1` line supports `check`, `index`, and opt-in `review` since `v1.1.6`; `new` and `draft` remain CLI/container-only workflows. The [GitHub Marketplace listing](https://github.com/marketplace/actions/adr-guard-architecture-decision-validator) was independently reachable without authentication on 2026-10-09.
 
-> **Impact release status:** the `impact` inputs are available from the coordinated public v1.5.0 / `@v1` runtime. The new `drift` CLI command proposed for v1.6.0 does not add Action inputs.
+> **Impact and drift release status:** `impact` inputs are available since coordinated v1.5.0; `drift` inputs since `@v1.10.0`. Exact Action `@v1.12.0` is published and moving `@v1` currently points to `v1.12.0`. Native MADR generation and `export relationships` are CLI `1.12.0` commands, not exposed by the Action. Verify the selected Action ref and matching container image before use.
 
-ADR Guard's composite Action runs the published ADR Guard container. Consumers do not need the .NET SDK. They need a Linux runner with Docker and must check out the repository first; opt-in `review` additionally requires Python 3 on the runner for safe summary/annotation rendering.
+ADR Guard's composite Action runs the selected published ADR Guard container. Consumers do not need the .NET SDK. They need a Linux runner with Docker and must check out the repository first; `review`, `impact`, and read-only `drift` additionally require Python 3 on the runner for bounded summary rendering.
 
 ## Inputs
 
 | Input | Default | Accepted values |
 | --- | --- | --- |
 | `path` | `docs/adr` | Repository-relative ADR directory inside `GITHUB_WORKSPACE`. Absolute paths, missing directories, `..` traversal, and symlink escapes are rejected. |
-| `command` | `check` | `check`, `index`, explicit `review`, or explicit `impact`. |
+| `command` | `check` | `check`, `index`, explicit `review`, explicit `impact`, or explicit `drift`. |
 | `version` | empty | Optional exact runtime image version in `X.Y.Z` or `vX.Y.Z` form. Required when the Action source is pinned by commit SHA or branch. |
 | `review-target` | empty | Repository-relative ADR Markdown file; required for `review`. |
 | `provider` | empty | Review provider; required for `review`. |
@@ -23,8 +23,12 @@ ADR Guard's composite Action runs the published ADR Guard container. Consumers d
 | `policy-file` | empty | Deterministic policy JSON; required with `policy: enforce`. |
 | `base-ref` | empty | Explicit Git base reference; required for `impact`. The checkout must contain enough history to calculate a merge base. |
 | `impact-map` | empty | Repository-relative ADR-to-code mapping JSON; required for `impact`. Traversal and symlink escapes are rejected. |
+| `drift-rules` | empty | Repository-relative architecture fitness rules JSON; required for `drift`. |
+| `drift-policy` | `advisory` | `advisory` or deterministic `enforce`; applies only to `drift`. |
+| `drift-baseline` | empty | Optional repository-relative existing drift baseline JSON. The Action never creates or updates it. |
+| `drift-evidence` | empty | Optional newline-delimited repository-relative external evidence JSON files; at most 20 distinct files. |
 
-The CLI exit contract is preserved: `0` success, `1` ADR validation failure, `2` usage/input error, `3` operational/provider failure, and `4` deterministic review-policy failure.
+The CLI exit contract is preserved: `0` success or a conclusive advisory result, `1` ADR validation failure, `2` usage/input error, `3` operational/provider failure or inconclusive drift, and `4` deterministic policy failure from review or enforced drift.
 
 Provider-backed review is optional and does not alter the default `check` behavior. See [GitHub Action AI review](github-action-review.md) for credentials, trusted events, summaries, annotations, and fork/`pull_request_target` restrictions.
 
@@ -52,6 +56,35 @@ steps:
 The Action validates that the selected runtime image exposes the `impact` CLI contract. An older exact image pin fails as an operational error instead of falling back to `latest`. Missing history or a disconnected base also returns exit code `3`; affected or unmapped changes still return `0` because the report is advisory.
 
 The stable JSON remains in the raw, workflow-command-suspended log. If a retained JSON artifact is required, run the same exact-version container explicitly with the checkout mounted read-only, redirect `impact --format json` to `${RUNNER_TEMP}/adr-impact.json`, and then opt in to `actions/upload-artifact` in the consumer workflow. The Action does not create or upload an artifact implicitly. See [the complete read-only example](examples/github-action-impact.yml).
+
+### Architectural drift verification (v1.10.0+)
+
+The published Action adapts the existing `adr-guard drift` CLI contract; it does not implement a second fitness-rule engine. The checkout is mounted read-only, networking is disabled, inputs are validated inside `GITHUB_WORKSPACE`, and no credentials or GitHub tokens are forwarded. The selected image is probed for `drift --help` before consumer data is mounted.
+
+```yaml
+permissions:
+  contents: read
+
+steps:
+  - uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+
+  - name: Verify ADR-backed architecture rules
+    uses: rodri-oliveira-dev/adr-guard@v1.12.0
+    with:
+      command: drift
+      drift-rules: .adrguard-fitness.json
+      drift-policy: enforce
+      # drift-baseline: drift-baseline.json
+      # drift-evidence: |
+      #   evidence/unit-tests.json
+      #   evidence/integration-tests.json
+```
+
+`drift-policy` defaults to `advisory`. A conclusive pass or advisory/baselined violation returns `0`; an invalid Action/CLI input returns `2`; missing or inconclusive evidence remains `unknown` and returns `3`; enforce returns `4` only when the CLI identifies a new gate-enabled deterministic static violation. The bounded summary labels pass, violation, and unknown but never recomputes policy or turns uncertainty into compliance. The original CLI exit always wins, including if summary rendering fails.
+
+`drift-baseline` is read-only. Baseline creation and replacement remain explicit owner operations through the CLI and are deliberately not exposed by the Action. `drift-evidence` accepts up to 20 existing JSON files, one repository-relative path per line. Traversal, absolute paths, duplicates, non-JSON files, missing files, and symlink escapes are rejected before Docker execution. See the [published workflow example](examples/github-action-drift.yml) and [architectural drift guide](guides/architectural-drift.md).
 
 ## Pull-request validation
 
@@ -86,6 +119,21 @@ jobs:
 ```
 
 A file copy of this workflow lives at [examples/github-action-pr.yml](examples/github-action-pr.yml).
+
+## Real GitHub Actions demo
+
+The [ADR Guard demo repository](https://github.com/rodri-oliveira-dev/adr-guard-demo) preserves a complete validation cycle in [pull request #1](https://github.com/rodri-oliveira-dev/adr-guard-demo/pull/1):
+
+1. A valid Architecture Decision Record is intentionally changed.
+2. Its required `Consequences` section is removed.
+3. The Action runs `check`, which reports `ADR005` because the section is missing.
+4. GitHub Actions records the [failed run with exit code `1`](https://github.com/rodri-oliveira-dev/adr-guard-demo/actions/runs/41699840621).
+5. The ADR is corrected by restoring balanced consequences.
+6. The next validation [passes with exit code `0`](https://github.com/rodri-oliveira-dev/adr-guard-demo/actions/runs/41700021294).
+
+The failure is intentional demonstration history, not an ADR Guard defect. The pull request has been merged, but both runs remain available for inspection. The demo repository contains the reproducible workflow and tutorial; this guide does not duplicate them.
+
+The `check` mode applies deterministic documentation rules. It does not approve the ADR, assess the technical merit of its decision, or replace human architectural review.
 
 ## Main-branch validation
 
@@ -173,7 +221,7 @@ To make ADR validation mandatory before merge, first run the workflow at least o
 
 If the Action reports exit code `2`, check the `path`, `command`, and version/ref combination. Paths must remain inside the checkout.
 
-Exit code `3` means an operational failure such as Docker being unavailable, the selected image being unavailable, or Python 3 being unavailable for opt-in `review`. The supported environment is a Linux runner with a working Docker daemon; `review` additionally requires Python 3.
+Exit code `3` means an operational failure such as Docker being unavailable, the selected image being unavailable, Python 3 being unavailable for bounded `review`/`impact`/`drift` reporting, or a valid drift result remaining inconclusive. The supported environment is a Linux runner with a working Docker daemon.
 
 For `index`, the runner must be non-root because the Action deliberately refuses to execute the writable container as UID 0.
 

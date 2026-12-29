@@ -4,7 +4,9 @@ ADR Guard for VS Code is a workspace extension that presents the existing ADR Gu
 
 > **Published extension:** [ADR Guard for VS Code](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard) is available on the Visual Studio Marketplace as `rodrioliveira.adr-guard`. The VS Code extension and .NET CLI are distributed and versioned separately; the extension does not bundle the CLI.
 
-> **Release status (verified 2026-10-20):** version 1.1.0 is published in the Marketplace and adds the MCP provider and visual Impact, Drift, baseline, enriched catalog, AI Draft, and Technical Review workflows described below. MCP 1.0.0 is published separately on NuGet.org and in the MCP Registry; MCP 1.0.1 remains an unpublished candidate.
+<!-- vsix-package-status:start -->
+> **Release status (verified 2026-11-19):** extension `1.1.1` is published on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=rodrioliveira.adr-guard). It preserves the MCP provider, visual contracts, and the Impact, Drift, baseline, enriched catalog, and AI workflows introduced in `1.1.0`. CLI `1.12.0` and MCP `1.0.1` are published independently and must be installed separately when needed.
+<!-- vsix-package-status:end -->
 
 ## Features
 
@@ -45,7 +47,7 @@ The images below document the visual interface introduced before and retained by
 
 ![ADR Guard settings for language, repository directory, and ADR format](https://raw.githubusercontent.com/rodri-oliveira-dev/adr-guard/main/website/public/images/vscode/adr-settings.png)
 
-The portal's [VS Code Visual Guide](https://rodri-oliveira-dev.github.io/adr-guard/product/vscode-visual-guide/) covers the Explorer, filters, Minimal and Extended creation, Markdown preview, external-change-safe editing, validation settings, CLI integration, and Problems diagnostics.
+The portal's [VS Code Visual Guide](https://rodrioliveira.com/adr-guard/product/vscode-visual-guide/) covers the Explorer, filters, Minimal and Extended creation, Markdown preview, external-change-safe editing, validation settings, CLI integration, and Problems diagnostics.
 
 ## Requirements and installation
 
@@ -111,7 +113,7 @@ Each list item also provides **Edit**. The same visual panel loads the selected 
 
 Run **ADR Guard: Create ADR with Form** from the Command Palette or use the new-file action in the ADR Explorer title. The form keeps workspace folder and document language separate from the VS Code interface language, initializes the destination from `adrGuard.validation.directory`, uses the folder's default document language and creation template, and still permits per-document changes.
 
-The form supports the native `minimal` and `extended` creation templates. Minimal requires Context, Decision, and Consequences. Extended exposes those required fields plus optional Decision Drivers, Options Considered, Rationale, Positive/Negative Consequences, Risks, and References; optional empty sections are omitted. Creation remains canonical—the `canonical`/`madr-4` validation format setting is a separate concern and is not presented as a creation-template choice.
+The form respects the repository's `adr-format` when the configured template is selected. In canonical repositories, the native `minimal` template requires Context, Decision, and Consequences; `extended` adds optional Decision Drivers, Options Considered, Rationale, Positive/Negative Consequences, Risks, and References, and omits empty optional sections. When `adr-format: madr-4` is configured, the extension leaves that format unchanged and renders the MADR fields described by the CLI's `new --form` contract. The format remains distinct from the per-document creation-template choice.
 
 Configured custom templates cannot be mapped to fields safely. The form reports that limitation and offers **Use traditional creation** without replacing the custom template. The traditional **Create ADR** command remains available for all supported custom templates and older CLIs.
 
@@ -150,7 +152,7 @@ These visual workflows always use the CLI directly and work with MCP enabled, di
 
 ## MCP integration
 
-Install the published package with `dotnet tool install --global RodriOliveira.AdrGuard.Mcp --version 1.0.0`. This normally creates a host under `$HOME/.dotnet/tools/adr-guard-mcp` on Unix or `%USERPROFILE%\.dotnet\tools\adr-guard-mcp.exe` on Windows. Resolve the host-local absolute path with `command -v adr-guard-mcp` or `(Get-Command adr-guard-mcp).Source` and store that value in `adrGuard.mcp.path`. The extension intentionally does not assume that the extension host inherited the interactive shell `PATH`.
+Install the published package with `dotnet tool install --global RodriOliveira.AdrGuard.Mcp --version 1.0.1`. This normally creates a host under `$HOME/.dotnet/tools/adr-guard-mcp` on Unix or `%USERPROFILE%\.dotnet\tools\adr-guard-mcp.exe` on Windows. Resolve the host-local absolute path with `command -v adr-guard-mcp` or `(Get-Command adr-guard-mcp).Source` and store that value in `adrGuard.mcp.path`. The extension intentionally does not assume that the extension host inherited the interactive shell `PATH`.
 
 The optional MCP provider is disabled by default. In a trusted local `file:` workspace, set the machine-scoped `adrGuard.mcp.path` to an absolute `adr-guard-mcp.dll` or platform app host outside every open workspace, then enable `adrGuard.mcp.enabled` for the intended folder. The settings screen distinguishes disabled, not configured, not found, invalid, available to start, and known-error states. Its explicit check validates configuration only; it never reports “connected” from a valid path.
 
@@ -217,10 +219,11 @@ The manifest is authoritative. Resource values are saved per workspace folder by
 | --- | --- |
 | VS Code | `1.101.0` or newer in the `1.x` line. |
 | Extension 1.1.0 | Published in the Visual Studio Marketplace. Extension and CLI releases remain independent. |
+| Extension 1.1.1 | Published on the Visual Studio Marketplace; remains independently versioned from the CLI and MCP. |
 | Core CLI integration | Compatible `adr-guard` v1.3.0 or newer for the documented baseline commands. |
 | Visual create/edit | CLI 1.7.0 schema `1.0` form contracts. |
 | Impact, drift, baseline, enriched catalog, draft, review/compare | A CLI build whose `<command> --help` exposes the requested flags; the extension checks capabilities instead of assuming matching versions. |
-| MCP | Optional. Extension 1.1.0 uses the stable VS Code MCP provider API with separately installed MCP 1.0.0 or a compatible schema `1.0` build; the extension remains fully functional without it. |
+| MCP | Optional. Extensions 1.1.0/1.1.1 use the stable VS Code MCP provider API with separately installed MCP 1.0.1 (recommended) or a compatible schema `1.0` build; the extension remains fully functional without it. |
 
 ## Troubleshooting
 

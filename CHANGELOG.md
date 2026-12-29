@@ -6,9 +6,69 @@ Version links below point to GitHub Releases. Dates and previously shipped highl
 
 ## Unreleased
 
-- No additional CLI changes after the `1.9.0` release candidate baseline.
+No changes have been assigned since the published `1.12.0` release.
 
-## [1.9.0] — Release candidate; not published
+## [1.12.0](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.12.0) — 2026-11-19 (published)
+
+### Added
+
+- Add `adr-guard export relationships [directory]` and the ADR relationships export JSON contract `1.0`, including reusable Core DTOs and a deterministic producer, bounded safe input, atomic CLI persistence, schema, bilingual reference, six byte-canonical Align-oriented fixtures, and a least-privilege GitHub Actions example.
+- Export ADR identity, repository-relative paths, validated statuses, every declared `supersedes`, `superseded-by`, and `depends-on` relationship, and attributable validation diagnostics. Target resolution is classified as `resolved`, `ambiguous`, or `unresolved`; `resolved` means one referential target and never semantic validity or compliance.
+
+### Changed
+
+- Reuse the Core relationships producer in the current MCP source while preserving the published MCP schema `1.0` response and its historical `valid` value. This internal adaptation is not an MCP release.
+- Refresh pinned build, test, workflow, and container dependencies. The coordinated CLI container updates its .NET runtime base and upgrades Alpine Git/zlib during the image build without changing CLI contracts.
+
+### Compatibility and publication
+
+- Preserve all prior CLI commands, schemas, deterministic findings, and exit codes. The export command returns `0` after writing the artifact even when `issues` is non-empty, `2` for usage or configuration errors, and `3` for input, security, cancellation, or I/O failures; enforcement remains a separate `check` operation.
+- CLI `1.12.0` is published on NuGet.org and in the exact GitHub Release; coordinated distribution includes the container images and the `@v1.12.0` / moving `@v1` Action references.
+- MCP remains independently published at `1.0.1`; VS Code `1.1.1` is published independently on the Visual Studio Marketplace. Neither product is versioned by this CLI release.
+- The unversioned Architecture Agent remains development-only source with no package, installer, container, manifest, or release channel and is not part of the CLI `1.12.0` distribution.
+- Full release notes: [English](docs/releases/v1.12.0.md) · [Português](docs/releases/v1.12.0.pt-BR.md).
+
+### Development-only source not included in the CLI release
+
+- Add a development-only `AdrGuard.Agent` source project with a first read-only architectural-question flow over the seven existing MCP schema `1.0` tools. It uses an explicitly selected OpenAI model through `Microsoft.Extensions.AI`, environment-only credentials, bounded context/tokens/duration/tool calls, strict evidence references, and offline fake-model tests.
+- Integrate the source-only Architecture Agent with the existing eleven-skill allowlist and five controlled workflows: deciding when to record, trade-off analysis, ADR consultation/validation, advisory technical review, and ADR proposal preparation. Each run loads only the selected authorized `SKILL.md`; MCP remains the deterministic evidence source and no workflow approves decisions.
+- Add a supervised ADR proposal flow to the development-only Agent. It grounds one structured proposal in MCP evidence, fixes status to `Proposed`, discovers fields with the existing `adr-guard new --form` schema `1.0` `describe` operation, displays the exact `preview`, and permits `operation=create` only after a separate interactive fingerprint confirmation. Non-interactive, denied, canceled, stale, or malformed authorization fails closed; the CLI retains atomic ID allocation and no-overwrite persistence, and the Agent never edits lifecycle or existing ADRs.
+- Add equivalent English and Brazilian Portuguese development documentation. No Agent package, installer, container, manifest, or release is published, and the supervised flow never performs architectural approval or lifecycle changes.
+- Add a provider-free local read-only Agent mode that returns selected MCP evidence without remote synthesis, plus versioned offline evaluation scenarios for tool selection, grounding, insufficient context, prompt injection, repository/process isolation, limits, credentials, and unauthorized writes.
+- Harden Agent boundaries by requiring evidence citations in advisory summaries, rejecting duplicate JSON properties, binding CLI timeout to the authorized proposal fingerprint, and filtering provider credentials from the CLI child-process environment.
+
+## [1.11.0](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.11.0) — 2026-11-05
+
+### Added
+
+- Add native, opt-in MADR 4.0 generation to `adr-guard new`, including schema `1.0` structured-form discovery, side-effect-free preview, atomic creation, configuration precedence, and the existing filename policies. Canonical generation remains the default; custom templates remain canonical-only.
+
+### Compatibility and publication
+
+- Preserve the schema `1.0` `new --form` envelope and reuse its published field IDs for MADR without silently expanding the contract.
+- Preserve canonical output byte-for-byte, existing CLI exits `0`–`4`, atomic writes, and concurrent ID allocation.
+- CLI `1.11.0` was published to NuGet.org, GitHub Packages, GitHub Releases, GHCR, and Docker Hub. Exact Action tag `v1.11.0` and moving major tag `v1` resolve to the release commit.
+- MCP `1.0.1` was published independently on NuGet.org and GitHub Releases; VS Code `1.1.1` remains an independently versioned source candidate. Neither component is published by the CLI workflow.
+- Full release notes: [English](docs/releases/v1.11.0.md) · [Português](docs/releases/v1.11.0.pt-BR.md).
+## [1.10.0](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.10.0) — 2026-11-05
+
+### Added
+- Add the read-only `adr-guard doctor [repository]` command for ordered local diagnostics of the CLI, repository, strict configuration, ADR directory, .NET runtime, and optional Git availability, with actionable text and stable exit semantics.
+- Add read-only GitHub Action support for `drift` with explicit rules, policy, existing baseline, and bounded evidence inputs; preserve CLI pass/violation/unknown exits and render a bounded summary without duplicating policy logic.
+
+### Changed
+- Consolidate command argument parsing, shared filesystem/process boundaries, and maintenance seams from Phases 1 and 2 without changing the established CLI command, schema, or exit-code contracts.
+- Improve onboarding and developer diagnostics while retaining deterministic validation, human-owned ADR approval, and fail-closed handling of incomplete evidence.
+- Reduce cognitive complexity in CLI, Core, MCP, and VS Code adapters and expand regression coverage for the affected behavior.
+- Harden the container supply chain by using the official .NET Alpine build/runtime images, retaining bounded Git support and non-root execution while removing a vulnerable transitive Perl package chain.
+
+### Compatibility and publication
+- CLI `1.10.0` was published to NuGet.org, GitHub Packages, [GitHub Releases](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.10.0), GHCR, and Docker Hub. Exact Action tag `v1.10.0` and moving major tag `v1` expose the read-only `drift` contract; older `v1.9.0` does not.
+- Preserve CLI exits `0`–`4`, existing JSON/SARIF schemas, deterministic ordering/fingerprints, and all pre-existing commands and arguments. `doctor` is additive.
+- MCP `1.0.1` was released independently on 2026-11-05 in [GitHub Releases](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/mcp/v1.0.1), preserving its seven read-only `stdio` tools and direct `AdrGuard.Core` dependency. VS Code `1.1.1` remains a separately versioned source candidate; neither component is published by the CLI release workflow.
+- Full release notes: [English](docs/releases/v1.10.0.md) · [Português](docs/releases/v1.10.0.pt-BR.md).
+
+## [1.9.0](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.9.0) — 2026-10-20
 
 ### Added
 - Add opt-in one-based `line` and `column` evidence to schema 1.0 validation diagnostics and matching SARIF regions while preserving the default report shape and file-only findings when no precise location is known.
@@ -16,7 +76,7 @@ Version links below point to GitHub Releases. Dates and previously shipped highl
 
 ### Changed
 - Extract shared deterministic parsing, validation, configuration, Git inventory, impact, and drift behavior into the internal, non-packable `AdrGuard.Core` assembly. CLI and MCP packages carry Core directly while remaining independently versioned executables; commands, schemas, exit codes, and the seven MCP tools are unchanged.
-- Prepare CLI package metadata and curated bilingual release notes for `1.9.0` without publishing a package, tag, release, container, or Action alias.
+- Published the CLI package metadata and bilingual release notes together with the exact Action tag and moving `v1` compatibility tag for `1.9.0`.
 
 ### Fixed
 - Resolve physical Git directory identities before repository containment checks so macOS `/var` and `/private/var` aliases no longer break MCP impact analysis or incremental ADR detection. Physical containment and symlink protections remain enforced.
@@ -24,7 +84,7 @@ Version links below point to GitHub Releases. Dates and previously shipped highl
 
 ### Compatibility and publication
 - Preserve CLI commands, defaults, arguments, exit codes `0`–`4`, JSON schema `1.0`, SARIF `2.1.0`, diagnostic fingerprints, and deterministic ordering.
-- CLI `1.8.0` remains the public version until every `1.9.0` channel is independently verified. See the [candidate release notes](docs/releases/v1.9.0.md) and their [post-publication checklist](docs/releases/v1.9.0.md#post-publication-checklist).
+- CLI `1.9.0` is independently verified on NuGet.org and GitHub Releases. The moving Action tag `v1` resolves to the same release commit. MCP and VS Code keep their independent version streams. See the [release notes](docs/releases/v1.9.0.md).
 
 ## [1.8.0](https://github.com/rodri-oliveira-dev/adr-guard/releases/tag/v1.8.0) — 2026-10-17
 

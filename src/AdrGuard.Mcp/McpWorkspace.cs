@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AdrGuard.Configuration;
 using AdrGuard.Drift;
+using AdrGuard.Exporting;
 using AdrGuard.Git;
 using AdrGuard.Impact;
 using AdrGuard.Model;
@@ -21,7 +22,7 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
     {
         var context = LoadContext(cancellationToken);
         var adrs = context.Documents
-            .Select(document => Summary(document.Document, context.Format))
+            .Select(document => Summary(document.Document, context.DocumentFormat))
             .ToArray();
         return McpResponseLimit.Ensure(new ListAdrsResult("1.0", adrs.Length, adrs));
     }
@@ -32,7 +33,7 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
         var document = ResolveDocument(context, identifier);
         return McpResponseLimit.Ensure(new GetAdrResult(
             "1.0",
-            Summary(document.Document, context.Format),
+            Summary(document.Document, context.DocumentFormat),
             ContentIsUntrusted: true,
             document.Markdown));
     }
@@ -64,28 +65,9 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
         foreach (var candidate in context.Documents)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var document = candidate.Document;
-            var identifier = Identifier(document);
-            var searchable = string.Join('\n', identifier, document.Title, candidate.Markdown);
-            if (!terms.All(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            var fields = new List<string>(3);
-            if (terms.Any(term => identifier.Contains(term, StringComparison.OrdinalIgnoreCase))) fields.Add("identifier");
-            if (terms.Any(term => document.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)) fields.Add("title");
-            if (terms.Any(term => candidate.Markdown.Contains(term, StringComparison.OrdinalIgnoreCase))) fields.Add("content");
-            matches.Add(new SearchAdrMatch(
-                Summary(document, context.Format),
-                fields,
-                fields.Contains("content", StringComparer.Ordinal)
-                    ? Excerpt(candidate.Markdown, terms)
-                    : null));
-            if (matches.Count == limit)
-            {
-                break;
-            }
+            var match = CreateSearchMatch(candidate, context.DocumentFormat, terms);
+            if (match is not null) matches.Add(match);
+            if (matches.Count == limit) break;
         }
 
         return McpResponseLimit.Ensure(new SearchAdrsResult(
@@ -94,6 +76,31 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
             ExcerptsAreUntrusted: true,
             matches.Count,
             matches));
+    }
+
+    private SearchAdrMatch? CreateSearchMatch(
+        LoadedAdr candidate,
+        AdrFormat format,
+        IReadOnlyList<string> terms)
+    {
+        var document = candidate.Document;
+        var identifier = Identifier(document);
+        var searchable = string.Join('\n', identifier, document.Title, candidate.Markdown);
+        if (!terms.All(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase))) return null;
+
+        var fields = new List<string>(3);
+        if (terms.Any(term => identifier.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            fields.Add("identifier");
+        if (terms.Any(term => document.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) == true))
+            fields.Add("title");
+        if (terms.Any(term => candidate.Markdown.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            fields.Add("content");
+        return new SearchAdrMatch(
+            Summary(document, format),
+            fields,
+            fields.Contains("content", StringComparer.Ordinal)
+                ? Excerpt(candidate.Markdown, terms)
+                : null);
     }
 
     internal GetAdrRelationshipsResult GetRelationships(
@@ -109,37 +116,28 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
         var sources = identifier is null
             ? context.Documents
             : [ResolveDocument(context, identifier)];
-        var byPath = context.Documents.ToLookup(
-            item => Path.GetFullPath(item.Document.FilePath),
-            PathComparer);
-        var relationships = new List<AdrRelationshipResult>();
-        foreach (var source in sources)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            AddSectionRelationships(context, source.Document, byPath, "superseded-by", relationships, "Superseded by");
-            AddSectionRelationships(context, source.Document, byPath, "supersedes", relationships, "Supersedes");
-            AddSectionRelationships(context, source.Document, byPath, "depends-on", relationships, "Depends on", "Dependencies");
-            if (context.ValidationOptions.ConventionalSupersession)
-            {
-                AddReferences(
-                    context,
-                    source.Document,
-                    "superseded-by",
-                    AdrReference.FindInStatusText(source.Document, serverOptions.RepositoryRoot),
-                    byPath,
-                    relationships);
-            }
-
-            AddMadrSupersession(context, source.Document, relationships);
-        }
-
-        var sourcePaths = sources.Select(item => item.Document.FilePath).ToHashSet(PathComparer);
-        var issues = AdrValidator.Validate(
-                context.Documents.Select(item => item.Document).ToArray(),
-                additionalKnownPaths: null,
-                context.ValidationOptions)
-            .Issues
-            .Where(issue => sourcePaths.Contains(issue.FilePath)
+        cancellationToken.ThrowIfCancellationRequested();
+        var export = AdrRelationshipsExportBuilder.Create(
+            context.Documents.Select(item => item.Document).ToArray(),
+            serverOptions.RepositoryRoot,
+            context.ValidationOptions,
+            // MCP schema 1.0 preserves its historical diagnostic messages.
+            makeIssueMessagesPortable: false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var sourcePaths = sources.Select(item => Relative(item.Document.FilePath)).ToHashSet(PathComparer);
+        var relationships = export.Relationships
+            .Where(relationship => sourcePaths.Contains(relationship.SourcePath))
+            .Select(relationship => new AdrRelationshipResult(
+                relationship.SourceIdentifier,
+                relationship.SourcePath,
+                RelationshipType(relationship.Type),
+                relationship.DeclaredTarget,
+                relationship.TargetIdentifier,
+                relationship.TargetPath,
+                RelationshipResolution(relationship.Resolution)))
+            .ToArray();
+        var issues = export.Issues
+            .Where(issue => sourcePaths.Contains(issue.Path)
                             && issue.Code is ValidationCodes.BrokenReference
                                 or ValidationCodes.MissingSupersededBy
                                 or ValidationCodes.DuplicateId
@@ -151,18 +149,11 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
             .Select(issue => new AdrRelationshipIssue(
                 issue.Code,
                 issue.Message,
-                Relative(issue.FilePath),
-                Severity(issue.Severity)))
+                issue.Path,
+                IssueSeverity(issue.Severity)))
             .ToArray();
 
-        var ordered = relationships
-            .Distinct()
-            .OrderBy(item => item.SourceIdentifier, StringComparer.Ordinal)
-            .ThenBy(item => item.SourcePath, StringComparer.Ordinal)
-            .ThenBy(item => item.Type, StringComparer.Ordinal)
-            .ThenBy(item => item.DeclaredTarget, StringComparer.Ordinal)
-            .ToArray();
-        return McpResponseLimit.Ensure(new GetAdrRelationshipsResult("1.0", ordered, issues));
+        return McpResponseLimit.Ensure(new GetAdrRelationshipsResult("1.0", relationships, issues));
     }
 
     internal ValidateAdrsResult ValidateAdrs(
@@ -180,7 +171,7 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
         var configuration = context.Configuration;
         var effectiveProfile = validationProfile ?? configuration?.ValidationProfile ?? "legacy";
         var policy = new ValidationPolicyResult(
-            Format(context.Format),
+            Format(context.DocumentFormat),
             effectiveProfile,
             context.ValidationOptions.ConventionalSupersession,
             configuration?.FilenamePolicy ?? "canonical",
@@ -402,75 +393,6 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
         };
     }
 
-    private void AddSectionRelationships(
-        WorkspaceContext context,
-        AdrDocument source,
-        ILookup<string, LoadedAdr> byPath,
-        string type,
-        List<AdrRelationshipResult> output,
-        params string[] headings) =>
-        AddReferences(
-            context,
-            source,
-            type,
-            AdrReference.FindInSections(source, headings, serverOptions.RepositoryRoot),
-            byPath,
-            output);
-
-    private void AddReferences(
-        WorkspaceContext context,
-        AdrDocument source,
-        string type,
-        IReadOnlyList<AdrReference> references,
-        ILookup<string, LoadedAdr> byPath,
-        List<AdrRelationshipResult> output)
-    {
-        foreach (var reference in references)
-        {
-            var targets = reference.ResolvedPath.Length == 0
-                ? []
-                : byPath[Path.GetFullPath(reference.ResolvedPath)].ToArray();
-            output.Add(new AdrRelationshipResult(
-                Identifier(source),
-                Relative(source.FilePath),
-                type,
-                reference.Target,
-                targets.Length == 1 ? Identifier(targets[0].Document) : null,
-                targets.Length == 1 ? Relative(targets[0].Document.FilePath) : null,
-                targets.Length switch
-                {
-                    1 => "valid",
-                    > 1 => "ambiguous",
-                    _ => "unresolved",
-                }));
-        }
-    }
-
-    private void AddMadrSupersession(
-        WorkspaceContext context,
-        AdrDocument source,
-        List<AdrRelationshipResult> output)
-    {
-        const string prefix = "superseded by ADR-";
-        if (context.Format != AdrFormat.Madr4
-            || source.Status?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) != true
-            || !int.TryParse(source.Status[prefix.Length..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-            || id <= 0)
-        {
-            return;
-        }
-
-        var targets = context.Documents.Where(item => item.Document.Id == id).ToArray();
-        output.Add(new AdrRelationshipResult(
-            Identifier(source),
-            Relative(source.FilePath),
-            "superseded-by",
-            $"ADR-{id}",
-            targets.Length == 1 ? Identifier(targets[0].Document) : null,
-            targets.Length == 1 ? Relative(targets[0].Document.FilePath) : null,
-            targets.Length switch { 1 => "valid", > 1 => "ambiguous", _ => "unresolved" }));
-    }
-
     private string? TryReadCommit(CancellationToken cancellationToken)
     {
         try
@@ -501,15 +423,31 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
             .Replace(Path.DirectorySeparatorChar, '/');
 
     private static string Identifier(AdrDocument document) =>
-        document.StableId
-        ?? (document.Id is null
-            ? $"path:{document.FileName}"
-            : $"ADR-{document.Id.Value.ToString(CultureInfo.InvariantCulture)}");
+        AdrRelationshipsExportBuilder.Identifier(document);
 
     private static string Format(AdrFormat format) => format == AdrFormat.Madr4 ? "madr-4" : "canonical";
 
     private static string Severity(ValidationSeverity severity) =>
         severity == ValidationSeverity.Warning ? "warning" : "error";
+
+    private static string IssueSeverity(AdrRelationshipExportIssueSeverity severity) =>
+        severity == AdrRelationshipExportIssueSeverity.Warning ? "warning" : "error";
+
+    private static string RelationshipType(AdrRelationshipExportType type) => type switch
+    {
+        AdrRelationshipExportType.Supersedes => "supersedes",
+        AdrRelationshipExportType.SupersededBy => "superseded-by",
+        AdrRelationshipExportType.DependsOn => "depends-on",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unsupported ADR relationship type."),
+    };
+
+    private static string RelationshipResolution(AdrRelationshipExportResolution resolution) => resolution switch
+    {
+        AdrRelationshipExportResolution.Resolved => "valid",
+        AdrRelationshipExportResolution.Ambiguous => "ambiguous",
+        AdrRelationshipExportResolution.Unresolved => "unresolved",
+        _ => throw new ArgumentOutOfRangeException(nameof(resolution), resolution, "Unsupported ADR relationship resolution."),
+    };
 
     private static string Excerpt(string content, IReadOnlyList<string> terms)
     {
@@ -554,7 +492,7 @@ internal sealed class McpWorkspace(McpServerOptions serverOptions)
 
     private sealed record WorkspaceContext(
         AdrGuardConfiguration? Configuration,
-        AdrFormat Format,
+        AdrFormat DocumentFormat,
         AdrValidationOptions ValidationOptions,
         IReadOnlyList<LoadedAdr> Documents);
 }
